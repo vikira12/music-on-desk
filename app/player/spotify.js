@@ -297,7 +297,13 @@ class SpotifyPlayer extends EventEmitter {
   }
   async pages(path, max) {
     const out = [];
-    for (let url = path; url && out.length < max;) { const d = await this.api('GET', url); out.push(...d.items); url = d.next; }
+    // next만 믿지 않는다: Spotify가 limit을 줄여 주거나 next를 안 줘도 total까지 offset으로 이어 읽는다
+    const q = (n) => path + (path.includes('?') ? '&' : '?') + 'offset=' + n;
+    for (let url = path, seen = 0; url && out.length < max;) {
+      const d = await this.api('GET', url), got = d.items || [];
+      out.push(...got); seen += got.length;
+      url = d.next || (got.length && Number.isFinite(d.total) && seen < d.total ? q(seen) : null);
+    }
     return out;
   }
   // fresh: Spotify 앱에서 바꾼 것까지 다시 확인. deep: 곡이 담겨 있는지 목록마다 확인
@@ -324,7 +330,7 @@ class SpotifyPlayer extends EventEmitter {
   }
   async playlistTracks(id, max = VIEW_MAX) {
     const load = async () => {
-      const rows = await this.pages(id === LIKED ? '/me/tracks?limit=50' : `/playlists/${id}/items?limit=100`, max);
+      const rows = await this.pages(id === LIKED ? '/me/tracks?limit=50' : `/playlists/${id}/items?limit=50`, max);
       // added_at(담은 때)을 같이 들고 있어야 '최신순'으로 정렬할 수 있다
       return rows.filter((r) => !r.is_local).map((r) => { const t = toTrack(r.item || r.track); return t && this.know({ ...t, addedAt: Date.parse(r.added_at) || 0 }); }).filter(Boolean);
     };
