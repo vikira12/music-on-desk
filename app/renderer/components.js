@@ -396,29 +396,40 @@
     return `<button class="${root}" style="${lk.style}${ring}" data-mini aria-label="${label}. 누르면 작은 바, 끌면 이동">${inner}</button>`;
   }
 
+  /* 가로로 긴 바: 앨범 커버에 마우스를 올리면 바 아래(자리가 없으면 위)에 목록 두 개를 놓는다 */
+  function barPanelBox(o, html) {
+    const { ox, oy, flip, cardUp } = o.layout, WINW = 616, W = 196 + 8 + 276, BAR_W = 360, MAX = 236;
+    const room = { below: 404 - cardUp, above: oy - 12 }; // 바 아래·위에 놓을 수 있는 높이 (창 안에서 화면에 보이는 만큼)
+    const h = Math.max(120, Math.min(MAX, room.below >= MAX ? MAX : Math.max(room.below, room.above)));
+    const below = room.below >= h, barLeft = flip ? ox + 72 - BAR_W : ox;
+    const left = Math.min(Math.max(barLeft + BAR_W / 2 - W / 2, 24), WINW - 24 - W) - barLeft;
+    return `<div class="bar-pan" style="width:${W}px;--h:${h}px;left:${left}px;top:${below ? 72 + 12 : -(h + 12)}px">${html}</div>`;
+  }
   /* 초소형에 마우스를 올렸을 때 목록 두 개. 화면 끝에서는 둘 다 안쪽에 놓는다 */
-  function miniPanels(o) {
+  function miniPanels(o, bar) {
     const lk = look(o), { side, panTop } = o.layout;
-    const pos = {
+    const pos = bar ? [] : {
       mid: ['right:calc(100% + 12px)', 'left:calc(100% + 12px)'],
       start: ['left:calc(100% + 12px);right:auto', 'left:calc(100% + 220px)'],
       end: ['right:calc(100% + 300px)', 'right:calc(100% + 12px);left:auto']
     }[side];
+    const at = (i) => (bar ? lk.style : `${lk.style};top:${panTop}px;${pos[i]}`);
     const b = `gp mini-pan ${lk.cls}${o.panFlip ? ' flip-list' : ''}`;
     const one = 'min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
     const rows = [{ id: 'queue', name: '재생 대기열', cover: 'c5', count: o.panList === 'queue' ? (o.panTracks || []).length : '' }, ...o.lists];
     const l = rows.find((x) => x.id === o.panList) || rows[0];
     if (o.panList === 'queue') l.count = (o.panTracks || []).length;
-    return `<div class="${b} left" style="${lk.style};top:${panTop}px;${pos[0]}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
+    const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count}</span></span></button>`).join('')}</div></div>
-    <div class="${b} right" style="${lk.style};top:${panTop}px;${pos[1]}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>
+    <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>
       <div class="mini-wheel" data-wheel data-key="${esc(l.id)}">${(o.panTracks || []).map((t, i) => `
         <button class="mini-row${i === o.center ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
           <span class="in" style="animation-delay:${Math.min(i, 7) * 30}ms"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:13px;font-weight:650"><span style="${one}">${esc(t.title)}</span>${badge(t)}</span>
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:11px;color:var(--text-3)">${eq(o.playing && o.track?.id === t.id, ' style="height:9px;width:11px"')}<span style="${one}">${esc(t.artist)}</span></span>
           </span><span class="num" style="font-size:11px;color:var(--text-3)">${fmt(t.durationMs)}</span></span></button>`).join('')}</div></div>`;
+    return bar ? barPanelBox(o, html) : html;
   }
 
   /* 초소형 ↔ 작은 바: 빈 틀이 늘어나고 줄어드는 중간 장면 */

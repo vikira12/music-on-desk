@@ -269,6 +269,13 @@ async function main() {
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('벗어나면 목록 닫힘', !(await has('.mini-pan')));
   await click('[data-mini]', 800); ok('초소형 눌러 펼치기', await has('.bar'));
+  // 가로 바: 앨범 커버에 마우스를 올리면 목록 두 개가 바 위나 아래에 뜨고, 창 밖으로 나가지 않는다
+  await move('.bar .art'); await wait(700);
+  ok('바: 커버에 올리면 목록 두 개', (await js(`document.querySelectorAll('.bar-pan .mini-pan').length`)) === 2);
+  ok('바: 목록이 창 안에 들어옴', await js(`(() => { const r = document.querySelector('.bar-pan')?.getBoundingClientRect(); return !!r && r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`));
+  await shot('14b-bar-panels');
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
+  ok('바: 벗어나면 목록 닫힘', !(await has('.bar-pan')));
 
   // 끌어서 옮기기: 실제 마우스 대신 커서 위치를 흉내 낸다
   const { screen } = require('electron'), real = screen.getCursorScreenPoint;

@@ -41,7 +41,7 @@
       w = tile ? 72 : 64;
       html = G.mini(o) + (ui.open && ui.lists ? G.miniPanels(o) : '');
     } else if (v === 'grow' || v === 'shrink') { w = BAR; html = G.morphing(o, v); }
-    else if (v === 'bar') { w = BAR; html = G.miniBar(o); }
+    else if (v === 'bar') { w = BAR; html = G.miniBar(o) + (ui.open && ui.lists ? G.miniPanels(o, true) : ''); }
     else { w = CARD; html = G[v](o); }
     const left = L.flip ? L.ox + MINI - w : L.ox;
     const top = v === 'mini' ? L.oy + (tile ? 0 : 4) : w === CARD ? L.oy - L.cardUp : L.oy;
@@ -247,10 +247,11 @@
 
   /* ---------- 초소형: 마우스를 올리면 목록 ---------- */
   async function openPan(listId) {
+    const view = ui.view; // 불러오는 사이 화면이 바뀌면(커버를 눌러 접는 등) 열지 않는다
     if (!ui.lists) await loadLists();
     const id = listId || 'queue'; // 처음엔 재생 대기열을 보여 준다
     const tracks = await call('playlistTracks', id).catch(() => []);
-    if (ui.view !== 'mini' || (listId && !ui.open)) return;
+    if (ui.view !== view || !['mini', 'bar'].includes(view) || (listId && !ui.open)) return;
     ui.panFlip = !!listId && !ui.panFlip;
     Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, tracks.findIndex((t) => t.id === P.track?.id)) });
     render();
@@ -265,11 +266,18 @@
     [...e.target.children].forEach((r, i) => r.classList.toggle('ctr', i === c));
   }, true);
   stage.addEventListener('mouseover', (e) => {
+    if (ui.view === 'bar') { // 바: 앨범 커버나 목록 위에 있을 때만 열어 둔다
+      clearTimeout(tHover);
+      if (e.target.closest('.art, .bar-pan')) { if (!ui.open && !press && P.status === 'ready') tHover = setTimeout(() => openPan(), 150); }
+      else if (ui.open) closePanSoon();
+      return;
+    }
     if (!e.target.closest('.mini-host')) return;
     clearTimeout(tHover);
     if (!ui.open && !press && P.status === 'ready') tHover = setTimeout(() => openPan(), 150);
   });
   stage.addEventListener('mouseout', (e) => {
+    if (ui.view === 'bar') { if (!e.relatedTarget?.closest?.('.art, .bar-pan')) closePanSoon(); return; }
     const host = e.target.closest('.mini-host');
     if (host && !host.contains(e.relatedTarget)) closePanSoon();
   });
@@ -326,7 +334,7 @@
   let through = true;
   function setThrough(on) { if (on !== through) { through = on; api.ui('through', on); } }
   addEventListener('mousemove', (e) => { if (!press && !scrub) setThrough(!e.target.closest?.('.gp, .mini')); });
-  document.documentElement.addEventListener('mouseleave', () => { if (!press && !scrub) setThrough(true); if (ui.view === 'mini') closePanSoon(); });
+  document.documentElement.addEventListener('mouseleave', () => { if (!press && !scrub) setThrough(true); if (ui.view === 'mini' || ui.view === 'bar') closePanSoon(); });
 
   /* ---------- 끌기: 5px 넘게 움직이면 창 이동, 아니면 클릭 ---------- */
   const FIXED = 'button:not([data-mini]):not(.art), input, label, [data-slide], .row, .p-body, .mini-pan';
