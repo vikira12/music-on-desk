@@ -253,7 +253,7 @@
     const tracks = await call('playlistTracks', id).catch(() => []);
     if (ui.view !== view || !['mini', 'bar'].includes(view) || (listId && !ui.open)) return;
     ui.panFlip = !!listId && !ui.panFlip;
-    const shown = G.sortTracks(tracks, id === 'queue' ? 'default' : S.trackSort); // center는 화면에 보이는 순서의 번호
+    const shown = G.sortTracks(tracks, id === 'queue' ? 'default' : S.trackSort, id === 'liked'); // center는 화면에 보이는 순서의 번호
     Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, shown.findIndex(([t]) => t.id === P.track?.id)) });
     render();
     const wheel = stage.querySelector('[data-wheel]');
@@ -311,8 +311,8 @@
     e.preventDefault();
     const order = [...stage.querySelectorAll('[data-drag-id]')].map((r) => r.dataset.dragId).filter((id) => id !== dragList);
     order.splice(order.indexOf(row.dataset.dragId) + (isBefore(e, row) ? 0 : 1), 0, dragList);
-    S = { ...S, listOrder: order, listSort: 'custom' };
-    api.ui('set', 'listOrder', order); api.ui('set', 'listSort', 'custom');
+    S = { ...S, listOrder: order };
+    api.ui('set', 'listOrder', order);
     dragList = null; render();
   });
   stage.addEventListener('dragend', () => { dragList = null; dropMark(null); stage.querySelectorAll('.is-dragging').forEach((r) => r.classList.remove('is-dragging')); });

@@ -6,7 +6,7 @@ const http = require('node:http');
 const API = 'https://api.spotify.com/v1', ACCOUNTS = 'https://accounts.spotify.com';
 const SCOPES = ['user-read-playback-state', 'user-modify-playback-state', 'user-read-recently-played', 'user-library-read', 'user-library-modify',
   'playlist-read-private', 'playlist-read-collaborative', 'playlist-modify-private', 'playlist-modify-public'].join(' ');
-const LIKED = 'liked', QUEUE = 'queue', MAX_TRACKS = 500;
+const LIKED = 'liked', QUEUE = 'queue', MAX_TRACKS = 500, VIEW_MAX = 2000; // MAX_TRACKS: 담겨 있는지 확인하는 한도, VIEW_MAX: 목록을 보여 줄 때 읽는 한도
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // message가 '!'로 시작하면 화면에 그대로 보여준다
@@ -327,14 +327,14 @@ class SpotifyPlayer extends EventEmitter {
     const d = await this.api('GET', '/me/player/queue');
     return [d?.currently_playing, ...(d?.queue || [])].map((t) => t && this.know(toTrack(t))).filter(Boolean);
   }
-  async playlistTracks(id, max = MAX_TRACKS) {
+  async playlistTracks(id, max = VIEW_MAX) {
     if (id === QUEUE) return this.upNext();
     const load = async () => {
       const rows = await this.pages(id === LIKED ? '/me/tracks?limit=50' : `/playlists/${id}/items?limit=100`, max);
       // added_at(담은 때)을 같이 들고 있어야 '최신순'으로 정렬할 수 있다
       return rows.filter((r) => !r.is_local).map((r) => { const t = toTrack(r.item || r.track); return t && this.know({ ...t, addedAt: Date.parse(r.added_at) || 0 }); }).filter(Boolean);
     };
-    return max === MAX_TRACKS ? this.cached('t:' + id, 300000, load) : load();
+    return max === VIEW_MAX ? this.cached('t:' + id, 300000, load) : load();
   }
   know(t) { if (t) this.known.set(t.id, t); return t; }
   async recent() {

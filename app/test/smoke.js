@@ -109,18 +109,8 @@ async function main() {
 
   await click('[data-to="lists"]', 500);
   ok('플레이리스트 5개', (await js(`document.querySelectorAll('[data-act="list-open"]').length`)) === 5);
-  // 정렬: 좋아요 표시한 곡은 항상 맨 위, 이름순·곡 많은 순을 고를 수 있다
-  const order = () => js(`[...document.querySelectorAll('[data-act="list-open"] .title-text')].map((e) => e.textContent)`);
-  const first = (await order())[0];
-  await click('[data-act="set"][data-name="listSort"][data-val="name"]', 400);
-  const byName = await order();
-  ok('이름순 정렬', byName[0] === first && byName.slice(1).every((n, i, a) => !i || a[i - 1].localeCompare(n, 'ko', { numeric: true, sensitivity: 'base' }) <= 0), byName.join(','));
-  await click('[data-act="set"][data-name="listSort"][data-val="count"]', 400);
-  const counts = await js(`[...document.querySelectorAll('[data-act="list-open"] .sub')].slice(1).map((e) => Number(e.textContent.match(/\\d+/)[0]))`);
-  ok('곡 많은 순 정렬', counts.every((c, i) => !i || counts[i - 1] >= c), counts.join(','));
-  // 끌어서 순서 바꾸기: 마지막 목록을 맨 앞(좋아요 다음)으로 옮기면 '내 순서'가 된다
+  // 끌어서 순서 바꾸기: 마지막 목록을 맨 앞(좋아요 다음)으로 옮기면 그 순서가 저장된다 (초소형 왼쪽 목록도 같은 순서)
   const ids = () => js(`[...document.querySelectorAll('[data-drag-id]')].map((e) => e.dataset.dragId)`);
-  await click('[data-act="set"][data-name="listSort"][data-val="spotify"]', 300);
   const order0 = await ids(), moved = order0.at(-1);
   await js(`(() => { const q = (id) => document.querySelector('[data-drag-id="' + id + '"]'), dt = new DataTransfer(), a = q(${JSON.stringify(moved)}), b = q(${JSON.stringify(order0[0])}), r = b.getBoundingClientRect();
     a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
@@ -128,8 +118,7 @@ async function main() {
     b.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: r.top + 1 })); })()`);
   await wait(400);
   const order1 = await ids();
-  ok('끌어서 순서 바꾸기', order1[0] === moved && order1.length === order0.length && (await has('[data-name="listSort"][data-val="custom"].sel')), order1.join(','));
-  await click('[data-act="set"][data-name="listSort"][data-val="spotify"]', 300);
+  ok('끌어서 순서 바꾸기', order1[0] === moved && order1.length === order0.length && ctx.settings.listOrder[0] === moved && (await has('[data-drag-id]')), order1.join(','));
   await shot('05-lists');
   await click('[data-id="summer"]', 500);
   ok('곡 목록', (await text('h2')) === '2026 여름' && (await js(`document.querySelectorAll('[role="button"].row').length`)) === 5);
@@ -273,23 +262,21 @@ async function main() {
   ok('마우스를 올리면 목록 두 개', (await js(`document.querySelectorAll('.mini-pan').length`)) === 2);
   ok('처음엔 재생 대기열', (await js(`document.querySelector('.mini-pan.left .mini-row')?.dataset.id`)) === 'queue' && (await has('.mini-pan.left .mini-row.ctr[data-id="queue"]')));
   await shot('14-mini-panels');
-  // 왼쪽 머리의 정렬 버튼: 누르면 다음 기준(이름순)으로 바뀌고 목록 순서도 따라 바뀐다
-  ok('초소형: 플레이리스트 정렬 버튼', (await text('.mini-pan.left .pan-sort')) === '기본', await text('.mini-pan.left .pan-sort'));
-  await click('.mini-pan.left .pan-sort', 400);
-  const leftNames = await js(`[...document.querySelectorAll('.mini-pan.left .mini-row .in > span:first-child')].map((e) => e.textContent).slice(2)`);
-  ok('초소형: 플레이리스트 이름순', (await text('.mini-pan.left .pan-sort')) === '이름순' && leftNames.every((n, i, a) => !i || a[i - 1].localeCompare(n, 'ko', { numeric: true, sensitivity: 'base' }) <= 0), leftNames.join(','));
-  await js(`window.gyeot.ui('set', 'listSort', 'spotify')`); await wait(300);
-  // 왼쪽 순서는 내 플레이리스트 화면의 정렬과 같고, 누르면 바로 재생된다
+  // 왼쪽 순서는 내 플레이리스트 화면과 같고(끌어서 정한 순서), 누르면 바로 재생된다
   const leftIds = await js(`[...document.querySelectorAll('.mini-pan.left .mini-row')].map((e) => e.dataset.id)`);
   ok('왼쪽 첫 줄은 재생 대기열, 다음은 좋아요 목록', leftIds[0] === 'queue' && leftIds[1] === 'liked', leftIds.join(','));
+  ok('왼쪽 순서가 끌어서 정한 순서와 같음', leftIds.slice(2, 2 + ctx.settings.listOrder.length).join() === ctx.settings.listOrder.join(), leftIds.join() + ' / ' + ctx.settings.listOrder.join()); // 그 뒤에 만든 새 목록은 맨 뒤에 붙는다
   await click('[data-act="pan-list"][data-id="drive"]', 400);
   ok('왼쪽 목록을 누르면 바로 재생', p.queue.listId === 'drive' && p.queue.index === 0, JSON.stringify({ listId: p.queue.listId, index: p.queue.index }));
   await click('[data-act="pan-song"][data-i="0"]', 400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
-  // 초소형 오른쪽 목록의 곡 정렬 버튼: 누를 때마다 다음 기준으로 바뀐다
-  ok('초소형: 곡 정렬 버튼', (await text('.mini-pan.right .pan-sort')) === '기본순', await text('.mini-pan.right .pan-sort'));
-  await click('.mini-pan.right .pan-sort', 400);
-  ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-sort')) === '최신순' && (await has('.mini-pan.right .mini-row')), await text('.mini-pan.right .pan-sort'));
+  // 초소형 오른쪽 목록의 곡 정렬 칩: 대기열에는 없고, 플레이리스트를 열면 나타난다
+  ok('초소형: 곡 정렬 칩', (await has('.mini-pan.right .pan-chips')) && (await text('.mini-pan.right .pan-chips .sel')) === '기본', await text('.mini-pan.right .pan-chips .sel'));
+  const rowTitles = () => js(`[...document.querySelectorAll('.mini-pan.right .mini-row .in > span:first-child > span:first-child > span:first-child')].map((e) => e.textContent)`);
+  const t0 = await rowTitles();
+  await click('.mini-pan.right .pan-chips [data-val="recent"]', 400);
+  ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-chips .sel')) === '최신' && (await rowTitles()).join() === [...t0].reverse().join(), (await rowTitles()).join());
+  await shot('14c-mini-chips');
   await js(`window.gyeot.ui('set', 'trackSort', 'default')`); await wait(300);
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('벗어나면 목록 닫힘', !(await has('.mini-pan')));
