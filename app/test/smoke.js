@@ -109,9 +109,29 @@ async function main() {
 
   await click('[data-to="lists"]', 500);
   ok('플레이리스트 5개', (await js(`document.querySelectorAll('[data-act="list-open"]').length`)) === 5);
+  // 끌어서 순서 바꾸기: 마지막 목록을 맨 앞(좋아요 다음)으로 옮기면 그 순서가 저장된다 (초소형 왼쪽 목록도 같은 순서)
+  const ids = () => js(`[...document.querySelectorAll('[data-drag-id]')].map((e) => e.dataset.dragId)`);
+  const order0 = await ids(), moved = order0.at(-1);
+  await js(`(() => { const q = (id) => document.querySelector('[data-drag-id="' + id + '"]'), dt = new DataTransfer(), a = q(${JSON.stringify(moved)}), b = q(${JSON.stringify(order0[0])}), r = b.getBoundingClientRect();
+    a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    b.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: r.top + 1 }));
+    b.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: r.top + 1 })); })()`);
+  await wait(400);
+  const order1 = await ids();
+  ok('끌어서 순서 바꾸기', order1[0] === moved && order1.length === order0.length && ctx.settings.listOrder[0] === moved && (await has('[data-drag-id]')), order1.join(','));
   await shot('05-lists');
   await click('[data-id="summer"]', 500);
   ok('곡 목록', (await text('h2')) === '2026 여름' && (await js(`document.querySelectorAll('[role="button"].row').length`)) === 5);
+  // 곡 정렬: 제목순으로 바꿔도 누른 곡이 원래 번호로 재생된다
+  const titles = () => js(`[...document.querySelectorAll('[role="button"].row .title-text')].map((e) => e.textContent)`);
+  const orig = await titles();
+  await click('[data-act="set"][data-name="trackSort"][data-val="title"]', 400);
+  const sortedTitles = await titles();
+  ok('곡 제목순 정렬', sortedTitles.length === orig.length && sortedTitles.every((n, i, a) => !i || a[i - 1].localeCompare(n, 'ko', { numeric: true, sensitivity: 'base' }) <= 0), sortedTitles.join(','));
+  await click('[data-act="set"][data-name="trackSort"][data-val="recent"]', 400);
+  ok('곡 최신순 정렬', (await titles()).join() === [...orig].reverse().join(), (await titles()).join());
+  await click('[data-act="set"][data-name="trackSort"][data-val="default"]', 400);
+  ok('곡 기본 순서로 되돌림', (await titles()).join() === orig.join());
   await click('[role="button"][data-i="3"] .meta', 300);
   ok('곡 눌러 재생', p.track.title.startsWith('우리가 처음') && (await has('.row.is-current')));
   await shot('06-tracks');
@@ -240,13 +260,39 @@ async function main() {
   ok('초소형 배경이 바와 같음', !(await js(`getComputedStyle(document.querySelector('.mini.tile')).backgroundColor`)).startsWith('rgba(245'));
   await move('[data-mini]'); await wait(700);
   ok('마우스를 올리면 목록 두 개', (await js(`document.querySelectorAll('.mini-pan').length`)) === 2);
+  ok('처음엔 지금 재생 중인 목록', (await has('.mini-pan.left .mini-row.ctr')) && (await has('.mini-pan.right .mini-row')));
   await shot('14-mini-panels');
+  // 왼쪽 순서는 내 플레이리스트 화면과 같고(끌어서 정한 순서), 누르면 바로 재생된다
+  const leftIds = await js(`[...document.querySelectorAll('.mini-pan.left .mini-row')].map((e) => e.dataset.id)`);
+  ok('왼쪽 첫 줄은 좋아요 목록', leftIds[0] === 'liked', leftIds.join(','));
+  ok('왼쪽 순서가 끌어서 정한 순서와 같음', leftIds.slice(1, 1 + ctx.settings.listOrder.length).join() === ctx.settings.listOrder.join(), leftIds.join() + ' / ' + ctx.settings.listOrder.join()); // 그 뒤에 만든 새 목록은 맨 뒤에 붙는다
   await click('[data-act="pan-list"][data-id="drive"]', 400);
+  ok('왼쪽 목록을 누르면 바로 재생', p.queue.listId === 'drive' && p.queue.index === 0, JSON.stringify({ listId: p.queue.listId, index: p.queue.index }));
   await click('[data-act="pan-song"][data-i="0"]', 400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
+  // 초소형 오른쪽 목록의 곡 정렬 칩: 대기열에는 없고, 플레이리스트를 열면 나타난다
+  ok('초소형: 곡 정렬 칩', (await has('.mini-pan.right .pan-chips')) && (await text('.mini-pan.right .pan-chips .sel')) === '기본', await text('.mini-pan.right .pan-chips .sel'));
+  const rowTitles = () => js(`[...document.querySelectorAll('.mini-pan.right .mini-row .in > span:first-child > span:first-child > span:first-child')].map((e) => e.textContent)`);
+  const t0 = await rowTitles();
+  await click('.mini-pan.right .pan-chips [data-val="recent"]', 400);
+  ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-chips .sel')) === '최신' && (await rowTitles()).join() === [...t0].reverse().join(), (await rowTitles()).join());
+  await shot('14c-mini-chips');
+  // 마우스를 내렸다가 다시 올려도 방금 고른 플레이리스트와 정렬이 그대로여야 한다
+  const picked = await text('.mini-pan.left .mini-row.ctr .in > span:first-child');
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
+  await move('[data-mini]'); await wait(700);
+  ok('다시 올려도 고른 플레이리스트·정렬 유지', picked && (await text('.mini-pan.right .mini-pan-head span')) === picked && (await text('.mini-pan.right .pan-chips .sel')) === '최신', `${picked} / ${await text('.mini-pan.right .mini-pan-head span')} / ${await text('.mini-pan.right .pan-chips .sel')}`);
+  await js(`window.gyeot.ui('set', 'trackSort', 'default')`); await wait(300);
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('벗어나면 목록 닫힘', !(await has('.mini-pan')));
   await click('[data-mini]', 800); ok('초소형 눌러 펼치기', await has('.bar'));
+  // 가로 바: 앨범 커버에 마우스를 올리면 목록 두 개가 바 위나 아래에 뜨고, 창 밖으로 나가지 않는다
+  await move('.bar .art'); await wait(700);
+  ok('바: 커버에 올리면 목록 두 개', (await js(`document.querySelectorAll('.bar-pan .mini-pan').length`)) === 2);
+  ok('바: 목록이 창 안에 들어옴', await js(`(() => { const r = document.querySelector('.bar-pan')?.getBoundingClientRect(); return !!r && r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`));
+  await shot('14b-bar-panels');
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
+  ok('바: 벗어나면 목록 닫힘', !(await has('.bar-pan')));
 
   // 끌어서 옮기기: 실제 마우스 대신 커서 위치를 흉내 낸다
   const { screen } = require('electron'), real = screen.getCursorScreenPoint;

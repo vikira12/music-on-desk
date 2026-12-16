@@ -18,7 +18,7 @@ class MockPlayer extends EventEmitter {
   constructor() {
     super();
     this.demo = true;
-    this.lists = RAW.map(([id, name, cover, songs]) => ({ id, name, cover, tracks: songs.map(toTrack) }));
+    this.lists = RAW.map(([id, name, cover, songs]) => ({ id, name, cover, tracks: songs.map((s, i) => ({ ...toTrack(s), addedAt: i + 1 })) })); // 뒤에 있을수록 나중에 담은 곡
     this.tracks = new Map(this.lists.flatMap((l) => l.tracks).map((t) => [t.id, t]));
     const pick = (...ids) => ids.map((id) => this.tracks.get(id));
     this.lists.unshift({ id: LIKED, name: '좋아요 표시한 곡', cover: 'c5', tracks: pick('Summer Static|The Midnight Orchestra', '늦여름|윤슬', 'Glass Hours|Nora Vale', '비의 노래|윤슬') });

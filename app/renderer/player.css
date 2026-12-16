@@ -317,6 +317,9 @@
 .row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 8px; border: 0; border-radius: 8px;
   background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .row:hover, .row.is-hover { background: var(--hover); }
+.row.is-dragging { opacity: .4; }
+.row.drop-before { box-shadow: 0 -2px 0 var(--accent); }
+.row.drop-after { box-shadow: 0 2px 0 var(--accent); }
 .row.is-current .title { color: var(--accent); }
 .row .cover { width: 40px; height: 40px; }
 .row .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -498,6 +501,19 @@
 .mini-pan { position: absolute; top: 50%; height: 236px; margin-top: -118px; -webkit-app-region: no-drag; animation: gp-fade 160ms ease both; }
 .mini-pan.left { right: calc(100% + 12px); width: 196px; padding: 6px; }
 .mini-pan.right { left: calc(100% + 12px); width: 276px; }
+/* 가로 바: 목록 두 개를 바 위·아래에 나란히 놓는다 (높이는 --h) */
+.bar-pan { position: absolute; display: flex; gap: 8px; height: var(--h); }
+.bar-pan .mini-pan { position: static; margin: 0; height: 100%; flex: none; }
+.bar-pan .mini-wheel { height: calc(var(--h) - 38px); padding: 6px; scroll-snap-type: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+/* 초소형·바 오른쪽 목록의 곡 정렬 칩 */
+.pan-chips { display: flex; gap: 4px; padding: 6px 10px 0; }
+.pan-chips button { flex: none; height: 22px; padding: 0 9px; border: 0; border-radius: 999px; background: transparent; color: var(--text-3); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.pan-chips button:hover { color: var(--text); }
+.pan-chips button.sel { background: var(--hover); color: var(--text); }
+.mini-wheel.has-chips { height: 170px; padding: 63px 6px; }
+.bar-pan .mini-wheel.has-chips { height: calc(var(--h) - 66px); padding: 6px; }
+.pan-sort { flex: none; height: 22px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--hover); color: var(--text-3); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.pan-sort:hover { color: var(--text); }
 .mini-pan-head { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .mini-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 10px; border: 0; border-radius: 8px;
   background: transparent; color: var(--text-2); text-align: left; cursor: pointer; font-family: inherit; transition: background var(--dur-fast), color var(--dur-fast); }

@@ -17,11 +17,13 @@ if (LINUX) app.commandLine.appendSwitch('ozone-platform', 'x11');
 if (!LINUX && path.basename(app.getPath('userData')) === NAME) app.setPath('userData', path.join(app.getPath('appData'), OLD_NAME));
 
 const SCALES = { s: 0.9, m: 1, l: 1.15 };
-const DEFAULTS = { skin: 'vinyl', mode: 'dark', shape: 'tile', size: 'm', alpha: 100, onTop: true, view: 'bar', anchor: null, flip: false, recentSearches: [], drafts: [], subs: [], notified: {} };
+const DEFAULTS = { skin: 'vinyl', mode: 'dark', shape: 'tile', size: 'm', alpha: 100, onTop: true, listOrder: [], trackSort: 'default', view: 'bar', anchor: null, flip: false, recentSearches: [], drafts: [], subs: [], notified: {} };
 const VALID = {
   skin: (v) => ['vinyl', 'glass', 'mono'].includes(v), mode: (v) => ['system', 'light', 'dark'].includes(v),
   shape: (v) => ['tile', 'lp'].includes(v), size: (v) => v in SCALES, alpha: (v) => v >= 40 && v <= 100,
-  onTop: (v) => typeof v === 'boolean', view: (v) => ['mini', 'bar'].includes(v),
+  onTop: (v) => typeof v === 'boolean',
+  trackSort: (v) => ['default', 'recent', 'title', 'artist', 'length'].includes(v),
+  listOrder: (v) => Array.isArray(v) && v.length <= 1000 && v.every((x) => typeof x === 'string' && x.length <= 64), view: (v) => ['mini', 'bar'].includes(v),
   recentSearches: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
   drafts: (v) => Array.isArray(v) && v.every((d) => typeof d.name === 'string' && Array.isArray(d.songs)),
   subs: (v) => Array.isArray(v) && v.every((s) => typeof s.name === 'string' && Number.isInteger(s.price) && s.price >= 0 && Subs.isDate(s.date))
@@ -135,6 +137,8 @@ function createWindow() {
   win = new BrowserWindow({
     ...layout.WIN, show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
     hasShadow: false, skipTaskbar: true, focusable: LINUX, alwaysOnTop: settings.onTop, title: NAME,
+    // 리눅스(GNOME)는 일반 창을 상단 패널 아래로 밀어 넣으므로, 패널 위까지 올라가도록 dock 유형으로 만든다
+    ...(LINUX ? { type: 'dock' } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -150,7 +154,11 @@ function setShape(rects) {
   const z = scale(), list = rects.slice(0, 20).map((r) => ({ x: Math.max(0, Math.floor(r.x * z)), y: Math.max(0, Math.floor(r.y * z)), width: Math.ceil(r.width * z), height: Math.ceil(r.height * z) })).filter((r) => r.width > 0 && r.height > 0);
   if (list.length) win.setShape(list);
 }
-function applyOnTop() { win.setAlwaysOnTop(settings.onTop, 'screen-saver'); }
+function applyOnTop() {
+  win.setAlwaysOnTop(settings.onTop, 'screen-saver');
+  // 리눅스는 워크스페이스를 옮겨도 창이 따라오게 한다 (창이 뜬 뒤에도 다시 적용해야 한다)
+  if (LINUX) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+}
 // 리눅스는 창이 실제로 뜬 뒤에 설정해야 적용된다
 function topAfterShow() { if (LINUX) for (const ms of [200, 1000]) setTimeout(() => !win.isDestroyed() && applyOnTop(), ms); }
 function showWindow() { player.visible = true; player.poll?.(); win.showInactive(); topAfterShow(); win.moveTop(); send('visible', true); }

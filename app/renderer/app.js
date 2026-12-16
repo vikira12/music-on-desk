@@ -41,7 +41,7 @@
       w = tile ? 72 : 64;
       html = G.mini(o) + (ui.open && ui.lists ? G.miniPanels(o) : '');
     } else if (v === 'grow' || v === 'shrink') { w = BAR; html = G.morphing(o, v); }
-    else if (v === 'bar') { w = BAR; html = G.miniBar(o); }
+    else if (v === 'bar') { w = BAR; html = G.miniBar(o) + (ui.open && ui.lists ? G.miniPanels(o, true) : ''); }
     else { w = CARD; html = G[v](o); }
     const left = L.flip ? L.ox + MINI - w : L.ox;
     const top = v === 'mini' ? L.oy + (tile ? 0 : 4) : w === CARD ? L.oy - L.cardUp : L.oy;
@@ -247,34 +247,77 @@
 
   /* ---------- 초소형: 마우스를 올리면 목록 ---------- */
   async function openPan(listId) {
+    const view = ui.view; // 불러오는 사이 화면이 바뀌면(커버를 눌러 접는 등) 열지 않는다
     if (!ui.lists) await loadLists();
-    const id = listId || (ui.lists.some((l) => l.id === P.context?.listId) ? P.context.listId : ui.lists[0]?.id);
+    // 처음엔 지금 재생 중인 목록, 한 번 고른 뒤에는 다시 올려도 그 목록을 그대로 보여 준다
+    const has = (x) => x && ui.lists.some((l) => l.id === x), id = listId || (has(ui.panList) ? ui.panList : has(P.context?.listId) ? P.context.listId : ui.lists[0]?.id);
     if (!id) return;
     const tracks = await call('playlistTracks', id).catch(() => []);
-    if (ui.view !== 'mini' || (listId && !ui.open)) return;
+    if (ui.view !== view || !['mini', 'bar'].includes(view) || (listId && !ui.open)) return;
     ui.panFlip = !!listId && !ui.panFlip;
-    Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, tracks.findIndex((t) => t.id === P.track?.id)) });
+    const shown = G.sortTracks(tracks, S.trackSort, id === 'liked'); // center는 화면에 보이는 순서의 번호
+    Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, shown.findIndex(([t]) => t.id === P.track?.id)) });
     render();
     const wheel = stage.querySelector('[data-wheel]');
-    if (wheel) wheel.scrollTop = ui.center * 44;
+    if (wheel) wheel.scrollTop = ui.view === 'bar' ? Math.max(0, (ui.center - 1) * 44) : ui.center * 44;
   }
   stage.addEventListener('scroll', (e) => {
-    if (!e.target.matches?.('[data-wheel]')) return;
+    if (!e.target.matches?.('[data-wheel]') || e.target.closest('.bar-pan')) return;
     const c = Math.round(e.target.scrollTop / 44);
     if (c === ui.center) return;
     ui.center = c;
     [...e.target.children].forEach((r, i) => r.classList.toggle('ctr', i === c));
   }, true);
   stage.addEventListener('mouseover', (e) => {
+    if (ui.view === 'bar') { // 바: 앨범 커버나 목록 위에 있을 때만 열어 둔다
+      clearTimeout(tHover);
+      if (e.target.closest('.art, .bar-pan')) { if (!ui.open && !press && P.status === 'ready') tHover = setTimeout(() => openPan(), 150); }
+      else if (ui.open) closePanSoon();
+      return;
+    }
     if (!e.target.closest('.mini-host')) return;
     clearTimeout(tHover);
     if (!ui.open && !press && P.status === 'ready') tHover = setTimeout(() => openPan(), 150);
   });
   stage.addEventListener('mouseout', (e) => {
+    if (ui.view === 'bar') { if (!e.relatedTarget?.closest?.('.art, .bar-pan')) closePanSoon(); return; }
     const host = e.target.closest('.mini-host');
     if (host && !host.contains(e.relatedTarget)) closePanSoon();
   });
   function closePanSoon() { clearTimeout(tHover); tHover = setTimeout(() => { if (ui.open) { ui.open = false; render(); } }, 300); }
+
+  /* ---------- 플레이리스트 끌어서 순서 바꾸기 (Spotify는 보관함 순서를 못 바꾸므로 이 앱에만 저장) ---------- */
+  let dragList = null;
+  const dropMark = (row, before) => {
+    stage.querySelectorAll('.drop-before, .drop-after').forEach((r) => r.classList.remove('drop-before', 'drop-after'));
+    if (row) row.classList.add(before ? 'drop-before' : 'drop-after');
+  };
+  const isBefore = (e, row) => { const r = row.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; };
+  stage.addEventListener('dragstart', (e) => {
+    const row = e.target.closest?.('[data-drag-id]');
+    if (!row) return;
+    dragList = row.dataset.dragId;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', dragList);
+    row.classList.add('is-dragging');
+  });
+  stage.addEventListener('dragover', (e) => {
+    const row = dragList && e.target.closest?.('[data-drag-id]');
+    if (!row || row.dataset.dragId === dragList) return;
+    e.preventDefault();
+    dropMark(row, isBefore(e, row));
+  });
+  stage.addEventListener('drop', (e) => {
+    const row = dragList && e.target.closest?.('[data-drag-id]');
+    if (!row || row.dataset.dragId === dragList) return;
+    e.preventDefault();
+    const order = [...stage.querySelectorAll('[data-drag-id]')].map((r) => r.dataset.dragId).filter((id) => id !== dragList);
+    order.splice(order.indexOf(row.dataset.dragId) + (isBefore(e, row) ? 0 : 1), 0, dragList);
+    S = { ...S, listOrder: order };
+    api.ui('set', 'listOrder', order);
+    dragList = null; render();
+  });
+  stage.addEventListener('dragend', () => { dragList = null; dropMark(null); stage.querySelectorAll('.is-dragging').forEach((r) => r.classList.remove('is-dragging')); });
 
   /* ---------- 빈 곳은 클릭이 뒤로 통과 ---------- */
   // 리눅스: 플레이어가 차지한 영역을 알려 창 모양을 맞춘다. 펼침 효과 동안은 따라가며 보낸다
@@ -294,7 +337,7 @@
   let through = true;
   function setThrough(on) { if (on !== through) { through = on; api.ui('through', on); } }
   addEventListener('mousemove', (e) => { if (!press && !scrub) setThrough(!e.target.closest?.('.gp, .mini')); });
-  document.documentElement.addEventListener('mouseleave', () => { if (!press && !scrub) setThrough(true); if (ui.view === 'mini') closePanSoon(); });
+  document.documentElement.addEventListener('mouseleave', () => { if (!press && !scrub) setThrough(true); if (ui.view === 'mini' || ui.view === 'bar') closePanSoon(); });
 
   /* ---------- 끌기: 5px 넘게 움직이면 창 이동, 아니면 클릭 ---------- */
   const FIXED = 'button:not([data-mini]):not(.art), input, label, [data-slide], .row, .p-body, .mini-pan';
@@ -474,7 +517,7 @@
     logout: () => run('logout'),
     action: () => run({ login: 'login', nodevice: 'openApp' }[P.status] || 'retry'),
     'open-spotify': () => run('openTrack'),
-    'pan-list': (d) => openPan(d.id),
+    'pan-list': (d) => { openPan(d.id); run('playList', d.id, 0); }, // 누르면 그 플레이리스트를 바로 재생
     'pan-song': (d) => run('playList', ui.panList, Number(d.i))
   };
   stage.addEventListener('click', (e) => {

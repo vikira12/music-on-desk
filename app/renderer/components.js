@@ -212,11 +212,30 @@
   const songMeta = (t, now) => `<div class="meta"><div class="title txt" title="${esc(t.title)}"><span class="title-text">${esc(t.title)}</span>${badge(t)}</div><div class="sub txt">${now}<span>${esc(t.artist)}</span></div></div>`;
 
   /* ---------- 플레이리스트 (목록 · 곡 목록 · 담기) ---------- */
+  /* 플레이리스트 순서: '좋아요 표시한 곡'은 항상 맨 위, 나머지는 끌어서 정한 순서(listOrder). 정해 둔 적 없는 목록은 뒤에 Spotify 순서대로 */
+  const sortLists = (lists, order = []) => {
+    const at = (l) => { const i = order.indexOf(l.id); return i < 0 ? order.length : i; };
+    return [...lists.filter((l) => l.liked), ...lists.filter((l) => !l.liked).sort((a, b) => at(a) - at(b))]; // sort는 안정 정렬
+  };
+  const segBar = (label, key, cur, list) => `<div class="set-row" style="min-height:36px;padding:0 8px"><span class="lbl">정렬</span><div class="seg" role="radiogroup" aria-label="${label}">${list.map(([v, l]) => `<button class="${v === cur ? 'sel' : ''}" role="radio" aria-checked="${v === cur}" data-act="set" data-name="${key}" data-val="${v}">${l}</button>`).join('')}</div></div>`;
+  /* 플레이리스트 안의 곡 정렬. 원래 번호(i)를 같이 들고 다녀서 재생·빼기는 원래 자리 기준으로 동작한다 */
+  const TRACK_SORTS = [['default', '기본'], ['recent', '최신'], ['title', '제목'], ['artist', '가수'], ['length', '길이']];
+  const byText = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true, sensitivity: 'base' });
+  // newestFirst: 원래 순서가 이미 최신이 위인 목록(좋아요 표시한 곡)
+  const sortTracks = (ts, mode, newestFirst = false) => {
+    const rows = ts.map((t, i) => [t, i]);
+    // 나중에 담은 곡이 위로. 같은 때 담은 곡은 Spotify처럼 뒤에 있는 곡이 위로 (담은 때를 모르는 곡은 맨 뒤)
+    if (mode === 'recent') rows.sort((a, b) => (b[0].addedAt || 0) - (a[0].addedAt || 0) || (newestFirst ? a[1] - b[1] : b[1] - a[1]));
+    else if (mode === 'title') rows.sort((a, b) => byText(a[0].title, b[0].title));
+    else if (mode === 'artist') rows.sort((a, b) => byText(a[0].artist, b[0].artist) || byText(a[0].title, b[0].title));
+    else if (mode === 'length') rows.sort((a, b) => a[0].durationMs - b[0].durationMs);
+    return rows;
+  };
   function lists(o) {
-    const rows = !o.lists ? skeletonRows : `<p class="sec-label">내 플레이리스트 · ${o.lists.length}개</p>` + o.lists.map((l) => (o.confirm === l.id ? `
+    const rows = !o.lists ? skeletonRows : `<p class="sec-label">내 플레이리스트 · ${o.lists.length}개 · 끌어서 순서 바꾸기</p>` + sortLists(o.lists, o.settings.listOrder).map((l) => (o.confirm === l.id ? `
       <div class="row is-hover" style="cursor:default" data-key="del-${esc(l.id)}"><div class="meta"><div class="title txt"><span class="title-text">${esc(l.name)}</span></div><div class="sub txt"><span>삭제할까요?</span></div></div>
         <span class="end" style="gap:6px"><button class="btn ghost" data-act="list-keep">취소</button><button class="btn" data-act="list-del" data-id="${esc(l.id)}">삭제</button></span></div>` : `
-      <div class="row" role="button" data-key="l-${esc(l.id)}" data-act="list-open" data-id="${esc(l.id)}">${cover(l.cover, '플레이리스트 커버')}
+      <div class="row" role="button" data-key="l-${esc(l.id)}" data-act="list-open" data-id="${esc(l.id)}"${l.liked ? '' : ` draggable="true" data-drag-id="${esc(l.id)}"`}>${cover(l.cover, '플레이리스트 커버')}
         <div class="meta"><div class="title txt"><span class="title-text">${esc(l.name)}</span></div><div class="sub txt"><span>곡 ${l.count}개</span></div></div>
         <span class="end">${l.liked ? '' : `<button class="ib sm hover-only" data-act="list-ask" data-id="${esc(l.id)}" aria-label="${esc(l.name)} 삭제" title="플레이리스트 삭제">${I.xSmall}</button>`}${I.chevron}</span></div>`)).join('') + `
       <button class="row" data-act="nav" data-to="imports"><span class="tile" style="width:40px;height:40px;border-radius:4px">${I.newItem}</span>
@@ -227,7 +246,7 @@
     const l = o.list, ts = o.tracks;
     const min = ts ? Math.round(ts.reduce((s, t) => s + t.durationMs, 0) / 60000) : 0;
     const len = min >= 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min}분`;
-    const rows = !ts ? skeletonRows : !ts.length ? '<p class="p-note">아직 담긴 곡이 없어요.<br>위의 + 버튼으로 곡을 담아 보세요.</p>' : ts.map((t, i) => {
+    const rows = !ts ? skeletonRows : !ts.length ? '<p class="p-note">아직 담긴 곡이 없어요.<br>위의 + 버튼으로 곡을 담아 보세요.</p>' : sortTracks(ts, o.settings.trackSort, !!l.liked).map(([t, i]) => {
       const now = o.track?.id === t.id;
       return `
       <div class="row${now ? ' is-current' : ''}" role="button" data-act="track-play" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}${songMeta(t, eq(now && o.playing))}
@@ -239,11 +258,11 @@
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div class="title txt" style="font-size:16px"><span class="title-text">${esc(l.name)}</span></div><div class="cap txt">곡 ${Math.max(l.count, ts?.length || 0)}개${ts && ts.length >= l.count && ts.length ? ' · ' + len : ''}</div></div>
           ${l.own === false ? '' : `<button class="ib" data-act="track-add" aria-label="이 목록에 곡 추가" title="곡 추가">${I.newItem}</button>`}
           <button class="ib play" data-act="track-play" data-i="0" ${ts?.length ? '' : 'disabled'} aria-label="이 플레이리스트 재생">${I.play}</button>
-        </div>${rows}</div>`);
+        </div>${ts && ts.length > 1 ? segBar('곡 정렬', 'trackSort', o.settings.trackSort, TRACK_SORTS) : ''}${rows}</div>`);
   }
   function add(o) {
     const t = o.target, f = o.filter.trim();
-    const shown = (o.lists || []).filter((l) => l.own !== false && l.name.toLowerCase().includes(f.toLowerCase()));
+    const shown = sortLists(o.lists || [], o.settings.listOrder).filter((l) => l.own !== false && l.name.toLowerCase().includes(f.toLowerCase()));
     const body = `
       <div class="p-body" data-key="add">
         <div style="display:flex;align-items:center;gap:10px;margin:4px 4px 10px;padding:8px;border-radius:10px;background:var(--hover)">${cover(t.cover, '앨범 커버: ' + t.title, '', 'width:40px;height:40px')}
@@ -386,27 +405,42 @@
     return `<button class="${root}" style="${lk.style}${ring}" data-mini aria-label="${label}. 누르면 작은 바, 끌면 이동">${inner}</button>`;
   }
 
+  /* 가로로 긴 바: 앨범 커버에 마우스를 올리면 바 아래(자리가 없으면 위)에 목록 두 개를 놓는다 */
+  function barPanelBox(o, html) {
+    const { ox, oy, flip, cardUp } = o.layout, WINW = 616, W = 196 + 8 + 276, BAR_W = 360, MAX = 236;
+    const room = { below: 404 - cardUp, above: oy - 12 }; // 바 아래·위에 놓을 수 있는 높이 (창 안에서 화면에 보이는 만큼)
+    const h = Math.max(120, Math.min(MAX, room.below >= MAX ? MAX : Math.max(room.below, room.above)));
+    const below = room.below >= h, barLeft = flip ? ox + 72 - BAR_W : ox;
+    const left = Math.min(Math.max(barLeft + BAR_W / 2 - W / 2, 24), WINW - 24 - W) - barLeft;
+    return `<div class="bar-pan" style="width:${W}px;--h:${h}px;left:${left}px;top:${below ? 72 + 12 : -(h + 12)}px">${html}</div>`;
+  }
   /* 초소형에 마우스를 올렸을 때 목록 두 개. 화면 끝에서는 둘 다 안쪽에 놓는다 */
-  function miniPanels(o) {
+  function miniPanels(o, bar) {
     const lk = look(o), { side, panTop } = o.layout;
-    const pos = {
+    const pos = bar ? [] : {
       mid: ['right:calc(100% + 12px)', 'left:calc(100% + 12px)'],
       start: ['left:calc(100% + 12px);right:auto', 'left:calc(100% + 220px)'],
       end: ['right:calc(100% + 300px)', 'right:calc(100% + 12px);left:auto']
     }[side];
+    const at = (i) => (bar ? lk.style : `${lk.style};top:${panTop}px;${pos[i]}`);
     const b = `gp mini-pan ${lk.cls}${o.panFlip ? ' flip-list' : ''}`;
     const one = 'min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
-    const l = o.lists.find((x) => x.id === o.panList) || o.lists[0];
-    return `<div class="${b} left" style="${lk.style};top:${panTop}px;${pos[0]}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${o.lists.map((p, i) => `
+    const rows = sortLists(o.lists, o.settings.listOrder); // 왼쪽 순서는 내 플레이리스트 화면과 같다
+    const l = rows.find((x) => x.id === o.panList) || rows[0];
+    // 곡 정렬: 설정의 곡 정렬(큰 화면과 같이 씀)을 따른다
+    const mode = o.settings.trackSort, shown = sortTracks(o.panTracks || [], mode, o.panList === 'liked');
+    const chips = `<div class="pan-chips" role="radiogroup" aria-label="곡 정렬">${TRACK_SORTS.map(([v, lb]) => `<button class="${v === mode ? 'sel' : ''}" role="radio" aria-checked="${v === mode}" data-act="set" data-name="trackSort" data-val="${v}">${lb}</button>`).join('')}</div>`;
+    const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count}</span></span></button>`).join('')}</div></div>
-    <div class="${b} right" style="${lk.style};top:${panTop}px;${pos[1]}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>
-      <div class="mini-wheel" data-wheel data-key="${esc(l.id)}">${(o.panTracks || []).map((t, i) => `
-        <button class="mini-row${i === o.center ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
+    <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>${chips}
+      <div class="mini-wheel has-chips" data-wheel data-key="${esc(l.id)}">${shown.map(([t, i], k) => `
+        <button class="mini-row${(bar ? o.track?.id === t.id : k === o.center) ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
           <span class="in" style="animation-delay:${Math.min(i, 7) * 30}ms"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:13px;font-weight:650"><span style="${one}">${esc(t.title)}</span>${badge(t)}</span>
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:11px;color:var(--text-3)">${eq(o.playing && o.track?.id === t.id, ' style="height:9px;width:11px"')}<span style="${one}">${esc(t.artist)}</span></span>
           </span><span class="num" style="font-size:11px;color:var(--text-3)">${fmt(t.durationMs)}</span></span></button>`).join('')}</div></div>`;
+    return bar ? barPanelBox(o, html) : html;
   }
 
   /* 초소형 ↔ 작은 바: 빈 틀이 늘어나고 줄어드는 중간 장면 */
@@ -418,5 +452,5 @@
 
   // 가져온 목록으로 이미 만든 플레이리스트. 예전에 만든 것은 이름으로 찾는다
   const madeList = (lists, d) => (lists || []).find((l) => l.id === d.listId) || (lists || []).find((l) => !l.liked && l.own !== false && l.name === d.name.trim());
-  global.Gyeotnun = { madeList, I, fmt, miniBar, card, lists, tracks, add, search, settings, imports, draft, subs, sub, mini, miniPanels, morphing };
+  global.Gyeotnun = { madeList, I, fmt, miniBar, card, lists, tracks, add, search, settings, imports, draft, subs, sub, mini, miniPanels, morphing, sortTracks };
 })(window);

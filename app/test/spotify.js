@@ -93,6 +93,13 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
   await assert.rejects(p.playTrack('spotify:track:1'), /Premium/);
 
   // 갱신 토큰이 만료되면 로그인 화면으로
+  routes['GET /playlists/abc/items'] = { items: [{ added_at: '2026-01-01T00:00:00Z', item: T(1) }, { added_at: '2026-03-01T00:00:00Z', item: T(2) }] }; p.cache.delete('t:abc');
+  assert.deepEqual((await p.playlistTracks('abc')).map((t) => t.addedAt > 0), [true, true]); assert.ok((await p.playlistTracks('abc'))[1].addedAt > (await p.playlistTracks('abc'))[0].addedAt, '담은 때(addedAt)를 읽는다');
+  routes['GET /playlists/big/items'] = (l) => { const o = Number(l.q.offset || 0), n = Math.min(100, 650 - o); return { items: Array.from({ length: n }, (_, i) => ({ added_at: '2026-01-01T00:00:00Z', item: T(1000 + o + i) })), next: o + 100 < 650 ? `https://api.spotify.com/v1/playlists/big/items?offset=${o + 100}&limit=100` : null }; };
+  assert.equal((await p.playlistTracks('big')).length, 650, '500곡이 넘는 목록도 끝까지 읽는다');
+  // next를 안 주고 limit도 50으로 줄여 주는 서버에서도 끝까지 읽는다
+  routes['GET /playlists/cap/items'] = (l) => { const o = Number(l.q.offset || 0), n = Math.max(0, Math.min(50, 599 - o)); return { total: 599, items: Array.from({ length: n }, (_, i) => ({ added_at: '2026-01-01T00:00:00Z', item: T(5000 + o + i) })), next: null }; };
+  assert.equal((await p.playlistTracks('cap')).length, 599, 'next가 없어도 total까지 읽는다');
   p.tokens.expires = 0; routes['POST /api/token'] = () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });
   await assert.rejects(p.search('a'), /다시 로그인/);
   assert.ok(p.state().status === 'login' && saved === null);
