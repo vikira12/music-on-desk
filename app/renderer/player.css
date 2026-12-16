@@ -317,6 +317,9 @@
 .row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 8px; border: 0; border-radius: 8px;
   background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .row:hover, .row.is-hover { background: var(--hover); }
+.row.is-dragging { opacity: .4; }
+.row.drop-before { box-shadow: 0 -2px 0 var(--accent); }
+.row.drop-after { box-shadow: 0 2px 0 var(--accent); }
 .row.is-current .title { color: var(--accent); }
 .row .cover { width: 40px; height: 40px; }
 .row .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }

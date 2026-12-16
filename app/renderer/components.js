@@ -212,11 +212,21 @@
   const songMeta = (t, now) => `<div class="meta"><div class="title txt" title="${esc(t.title)}"><span class="title-text">${esc(t.title)}</span>${badge(t)}</div><div class="sub txt">${now}<span>${esc(t.artist)}</span></div></div>`;
 
   /* ---------- 플레이리스트 (목록 · 곡 목록 · 담기) ---------- */
+  /* 플레이리스트 정렬: '좋아요 표시한 곡'은 항상 맨 위, 나머지는 고른 기준으로 */
+  const SORTS = [['spotify', '기본'], ['name', '이름순'], ['count', '곡 많은 순'], ['custom', '내 순서']];
+  const sortLists = (lists, mode, order = []) => {
+    const head = lists.filter((l) => l.liked), rest = lists.filter((l) => !l.liked);
+    if (mode === 'name') rest.sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true, sensitivity: 'base' }));
+    else if (mode === 'count') rest.sort((a, b) => b.count - a.count);
+    else if (mode === 'custom') { const at = (l) => { const i = order.indexOf(l.id); return i < 0 ? order.length : i; }; rest.sort((a, b) => at(a) - at(b)); } // 순서에 없는 새 목록은 뒤에 (sort는 안정 정렬)
+    return [...head, ...rest];
+  };
+  const sortBar = (cur) => `<div class="set-row" style="min-height:36px;padding:0 8px"><span class="lbl">정렬</span><div class="seg" role="radiogroup" aria-label="플레이리스트 정렬">${SORTS.map(([v, l]) => `<button class="${v === cur ? 'sel' : ''}" role="radio" aria-checked="${v === cur}" data-act="set" data-name="listSort" data-val="${v}">${l}</button>`).join('')}</div></div>`;
   function lists(o) {
-    const rows = !o.lists ? skeletonRows : `<p class="sec-label">내 플레이리스트 · ${o.lists.length}개</p>` + o.lists.map((l) => (o.confirm === l.id ? `
+    const rows = !o.lists ? skeletonRows : `<p class="sec-label">내 플레이리스트 · ${o.lists.length}개 · 끌어서 순서 바꾸기</p>` + sortBar(o.settings.listSort) + sortLists(o.lists, o.settings.listSort, o.settings.listOrder).map((l) => (o.confirm === l.id ? `
       <div class="row is-hover" style="cursor:default" data-key="del-${esc(l.id)}"><div class="meta"><div class="title txt"><span class="title-text">${esc(l.name)}</span></div><div class="sub txt"><span>삭제할까요?</span></div></div>
         <span class="end" style="gap:6px"><button class="btn ghost" data-act="list-keep">취소</button><button class="btn" data-act="list-del" data-id="${esc(l.id)}">삭제</button></span></div>` : `
-      <div class="row" role="button" data-key="l-${esc(l.id)}" data-act="list-open" data-id="${esc(l.id)}">${cover(l.cover, '플레이리스트 커버')}
+      <div class="row" role="button" data-key="l-${esc(l.id)}" data-act="list-open" data-id="${esc(l.id)}"${l.liked ? '' : ` draggable="true" data-drag-id="${esc(l.id)}"`}>${cover(l.cover, '플레이리스트 커버')}
         <div class="meta"><div class="title txt"><span class="title-text">${esc(l.name)}</span></div><div class="sub txt"><span>곡 ${l.count}개</span></div></div>
         <span class="end">${l.liked ? '' : `<button class="ib sm hover-only" data-act="list-ask" data-id="${esc(l.id)}" aria-label="${esc(l.name)} 삭제" title="플레이리스트 삭제">${I.xSmall}</button>`}${I.chevron}</span></div>`)).join('') + `
       <button class="row" data-act="nav" data-to="imports"><span class="tile" style="width:40px;height:40px;border-radius:4px">${I.newItem}</span>
@@ -243,7 +253,7 @@
   }
   function add(o) {
     const t = o.target, f = o.filter.trim();
-    const shown = (o.lists || []).filter((l) => l.own !== false && l.name.toLowerCase().includes(f.toLowerCase()));
+    const shown = sortLists(o.lists || [], o.settings.listSort, o.settings.listOrder).filter((l) => l.own !== false && l.name.toLowerCase().includes(f.toLowerCase()));
     const body = `
       <div class="p-body" data-key="add">
         <div style="display:flex;align-items:center;gap:10px;margin:4px 4px 10px;padding:8px;border-radius:10px;background:var(--hover)">${cover(t.cover, '앨범 커버: ' + t.title, '', 'width:40px;height:40px')}
@@ -396,8 +406,10 @@
     }[side];
     const b = `gp mini-pan ${lk.cls}${o.panFlip ? ' flip-list' : ''}`;
     const one = 'min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
-    const l = o.lists.find((x) => x.id === o.panList) || o.lists[0];
-    return `<div class="${b} left" style="${lk.style};top:${panTop}px;${pos[0]}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${o.lists.map((p, i) => `
+    const rows = [{ id: 'queue', name: '재생 대기열', cover: 'c5', count: o.panList === 'queue' ? (o.panTracks || []).length : '' }, ...o.lists];
+    const l = rows.find((x) => x.id === o.panList) || rows[0];
+    if (o.panList === 'queue') l.count = (o.panTracks || []).length;
+    return `<div class="${b} left" style="${lk.style};top:${panTop}px;${pos[0]}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count}</span></span></button>`).join('')}</div></div>
     <div class="${b} right" style="${lk.style};top:${panTop}px;${pos[1]}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>

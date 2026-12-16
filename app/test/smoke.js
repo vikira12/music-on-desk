@@ -109,6 +109,27 @@ async function main() {
 
   await click('[data-to="lists"]', 500);
   ok('플레이리스트 5개', (await js(`document.querySelectorAll('[data-act="list-open"]').length`)) === 5);
+  // 정렬: 좋아요 표시한 곡은 항상 맨 위, 이름순·곡 많은 순을 고를 수 있다
+  const order = () => js(`[...document.querySelectorAll('[data-act="list-open"] .title-text')].map((e) => e.textContent)`);
+  const first = (await order())[0];
+  await click('[data-act="set"][data-name="listSort"][data-val="name"]', 400);
+  const byName = await order();
+  ok('이름순 정렬', byName[0] === first && byName.slice(1).every((n, i, a) => !i || a[i - 1].localeCompare(n, 'ko', { numeric: true, sensitivity: 'base' }) <= 0), byName.join(','));
+  await click('[data-act="set"][data-name="listSort"][data-val="count"]', 400);
+  const counts = await js(`[...document.querySelectorAll('[data-act="list-open"] .sub')].slice(1).map((e) => Number(e.textContent.match(/\\d+/)[0]))`);
+  ok('곡 많은 순 정렬', counts.every((c, i) => !i || counts[i - 1] >= c), counts.join(','));
+  // 끌어서 순서 바꾸기: 마지막 목록을 맨 앞(좋아요 다음)으로 옮기면 '내 순서'가 된다
+  const ids = () => js(`[...document.querySelectorAll('[data-drag-id]')].map((e) => e.dataset.dragId)`);
+  await click('[data-act="set"][data-name="listSort"][data-val="spotify"]', 300);
+  const order0 = await ids(), moved = order0.at(-1);
+  await js(`(() => { const q = (id) => document.querySelector('[data-drag-id="' + id + '"]'), dt = new DataTransfer(), a = q(${JSON.stringify(moved)}), b = q(${JSON.stringify(order0[0])}), r = b.getBoundingClientRect();
+    a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    b.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: r.top + 1 }));
+    b.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: r.top + 1 })); })()`);
+  await wait(400);
+  const order1 = await ids();
+  ok('끌어서 순서 바꾸기', order1[0] === moved && order1.length === order0.length && (await has('[data-name="listSort"][data-val="custom"].sel')), order1.join(','));
+  await click('[data-act="set"][data-name="listSort"][data-val="spotify"]', 300);
   await shot('05-lists');
   await click('[data-id="summer"]', 500);
   ok('곡 목록', (await text('h2')) === '2026 여름' && (await js(`document.querySelectorAll('[role="button"].row').length`)) === 5);
@@ -240,6 +261,7 @@ async function main() {
   ok('초소형 배경이 바와 같음', !(await js(`getComputedStyle(document.querySelector('.mini.tile')).backgroundColor`)).startsWith('rgba(245'));
   await move('[data-mini]'); await wait(700);
   ok('마우스를 올리면 목록 두 개', (await js(`document.querySelectorAll('.mini-pan').length`)) === 2);
+  ok('처음엔 재생 대기열', (await js(`document.querySelector('.mini-pan.left .mini-row')?.dataset.id`)) === 'queue' && (await has('.mini-pan.left .mini-row.ctr[data-id="queue"]')));
   await shot('14-mini-panels');
   await click('[data-act="pan-list"][data-id="drive"]', 400);
   await click('[data-act="pan-song"][data-i="0"]', 400);

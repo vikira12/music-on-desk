@@ -93,6 +93,8 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
   await assert.rejects(p.playTrack('spotify:track:1'), /Premium/);
 
   // 갱신 토큰이 만료되면 로그인 화면으로
+  routes['GET /me/player/queue'] = { currently_playing: T(1), queue: [T(2), null, T(3)] };
+  assert.deepEqual((await p.playlistTracks('queue')).map((t) => t.id), [1, 2, 3].map((n) => 'spotify:track:' + n), '재생 대기열: 지금 곡 + 다음 곡');
   p.tokens.expires = 0; routes['POST /api/token'] = () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });
   await assert.rejects(p.search('a'), /다시 로그인/);
   assert.ok(p.state().status === 'login' && saved === null);

@@ -6,7 +6,7 @@ const http = require('node:http');
 const API = 'https://api.spotify.com/v1', ACCOUNTS = 'https://accounts.spotify.com';
 const SCOPES = ['user-read-playback-state', 'user-modify-playback-state', 'user-read-recently-played', 'user-library-read', 'user-library-modify',
   'playlist-read-private', 'playlist-read-collaborative', 'playlist-modify-private', 'playlist-modify-public'].join(' ');
-const LIKED = 'liked', MAX_TRACKS = 500;
+const LIKED = 'liked', QUEUE = 'queue', MAX_TRACKS = 500;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // message가 '!'로 시작하면 화면에 그대로 보여준다
@@ -322,7 +322,13 @@ class SpotifyPlayer extends EventEmitter {
       return { ...l, has };
     }));
   }
+  // 재생 대기열: 지금 곡과 다음에 나올 곡들 (Spotify가 최대 20곡까지 준다)
+  async upNext() {
+    const d = await this.api('GET', '/me/player/queue');
+    return [d?.currently_playing, ...(d?.queue || [])].map((t) => t && this.know(toTrack(t))).filter(Boolean);
+  }
   async playlistTracks(id, max = MAX_TRACKS) {
+    if (id === QUEUE) return this.upNext();
     const load = async () => {
       const rows = await this.pages(id === LIKED ? '/me/tracks?limit=50' : `/playlists/${id}/items?limit=100`, max);
       return rows.filter((r) => !r.is_local).map((r) => this.know(toTrack(r.item || r.track))).filter(Boolean);

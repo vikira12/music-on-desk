@@ -248,8 +248,7 @@
   /* ---------- 초소형: 마우스를 올리면 목록 ---------- */
   async function openPan(listId) {
     if (!ui.lists) await loadLists();
-    const id = listId || (ui.lists.some((l) => l.id === P.context?.listId) ? P.context.listId : ui.lists[0]?.id);
-    if (!id) return;
+    const id = listId || 'queue'; // 처음엔 재생 대기열을 보여 준다
     const tracks = await call('playlistTracks', id).catch(() => []);
     if (ui.view !== 'mini' || (listId && !ui.open)) return;
     ui.panFlip = !!listId && !ui.panFlip;
@@ -275,6 +274,39 @@
     if (host && !host.contains(e.relatedTarget)) closePanSoon();
   });
   function closePanSoon() { clearTimeout(tHover); tHover = setTimeout(() => { if (ui.open) { ui.open = false; render(); } }, 300); }
+
+  /* ---------- 플레이리스트 끌어서 순서 바꾸기 (Spotify는 보관함 순서를 못 바꾸므로 이 앱에만 저장) ---------- */
+  let dragList = null;
+  const dropMark = (row, before) => {
+    stage.querySelectorAll('.drop-before, .drop-after').forEach((r) => r.classList.remove('drop-before', 'drop-after'));
+    if (row) row.classList.add(before ? 'drop-before' : 'drop-after');
+  };
+  const isBefore = (e, row) => { const r = row.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; };
+  stage.addEventListener('dragstart', (e) => {
+    const row = e.target.closest?.('[data-drag-id]');
+    if (!row) return;
+    dragList = row.dataset.dragId;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', dragList);
+    row.classList.add('is-dragging');
+  });
+  stage.addEventListener('dragover', (e) => {
+    const row = dragList && e.target.closest?.('[data-drag-id]');
+    if (!row || row.dataset.dragId === dragList) return;
+    e.preventDefault();
+    dropMark(row, isBefore(e, row));
+  });
+  stage.addEventListener('drop', (e) => {
+    const row = dragList && e.target.closest?.('[data-drag-id]');
+    if (!row || row.dataset.dragId === dragList) return;
+    e.preventDefault();
+    const order = [...stage.querySelectorAll('[data-drag-id]')].map((r) => r.dataset.dragId).filter((id) => id !== dragList);
+    order.splice(order.indexOf(row.dataset.dragId) + (isBefore(e, row) ? 0 : 1), 0, dragList);
+    S = { ...S, listOrder: order, listSort: 'custom' };
+    api.ui('set', 'listOrder', order); api.ui('set', 'listSort', 'custom');
+    dragList = null; render();
+  });
+  stage.addEventListener('dragend', () => { dragList = null; dropMark(null); stage.querySelectorAll('.is-dragging').forEach((r) => r.classList.remove('is-dragging')); });
 
   /* ---------- 빈 곳은 클릭이 뒤로 통과 ---------- */
   // 리눅스: 플레이어가 차지한 영역을 알려 창 모양을 맞춘다. 펼침 효과 동안은 따라가며 보낸다
@@ -475,7 +507,7 @@
     action: () => run({ login: 'login', nodevice: 'openApp' }[P.status] || 'retry'),
     'open-spotify': () => run('openTrack'),
     'pan-list': (d) => openPan(d.id),
-    'pan-song': (d) => run('playList', ui.panList, Number(d.i))
+    'pan-song': (d) => { if (ui.panList !== 'queue') run('playList', ui.panList, Number(d.i)); } // 대기열은 보기만 한다
   };
   stage.addEventListener('click', (e) => {
     if (dragged) { dragged = false; return; }
