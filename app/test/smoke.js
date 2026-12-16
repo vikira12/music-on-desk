@@ -272,6 +272,14 @@ async function main() {
   { const st = p.state(), rows = await js(`[...document.querySelectorAll('.mini-pan.right .mini-wheel .mini-row .in span span:first-child span:first-child')].slice(0, 3).map((e) => e.textContent)`);
     const q = p.queue, want = [0, 1, 2].map((k) => q.tracks[(q.index + k) % q.tracks.length].title);
     ok('목록은 지금 곡이 맨 위, 그 아래는 다음에 나올 곡', rows.join('|') === want.join('|') && !st.shuffle, rows.join('|') + ' / ' + want.join('|')); }
+  // 셔플을 켜도 목록은 재생목록 순서 그대로이고, 셔플한 순서는 '셔플' 칸에서만 보인다
+  { const titles = () => js(`[...document.querySelectorAll('.mini-pan.right .mini-wheel .mini-row .in span span:first-child span:first-child')].slice(0, 4).map((e) => e.textContent)`);
+    const before = (await titles()).join('|'); p.shuffle(true); await wait(500);
+    ok('셔플을 켜도 목록 순서는 그대로', (await titles()).join('|') === before && (await has('.mini-pan.right .pan-chips [data-val="shuffle"]')));
+    await click('.mini-pan.right .pan-chips [data-val="shuffle"]', 500);
+    ok('셔플 칸은 지금 곡 다음에 셔플한 순서', (await text('.mini-pan.right .pan-chips .sel')) === '셔플' && (await titles())[0] === before.split('|')[0] && (await titles()).join('|') !== before, (await titles()).join('|'));
+    p.shuffle(false); await wait(500);
+    ok('셔플을 끄면 셔플 칸이 사라지고 기본 순서로', !(await has('.pan-chips [data-val="shuffle"]')) && (await titles()).join('|') === before); }
   await click('[data-act="pan-song"][data-i="0"]', 400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
   // 초소형 오른쪽 목록의 곡 정렬 칩: 대기열에는 없고, 플레이리스트를 열면 나타난다
@@ -279,7 +287,7 @@ async function main() {
   const rowTitles = () => js(`[...document.querySelectorAll('.mini-pan.right .mini-row .in > span:first-child > span:first-child > span:first-child')].map((e) => e.textContent)`);
   const t0 = await rowTitles();
   await click('.mini-pan.right .pan-chips [data-val="recent"]', 400);
-  ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-chips .sel')) === '최신' && (await rowTitles()).join() === [...t0].reverse().join(), (await rowTitles()).join());
+  ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-chips .sel')) === '최신' && (await rowTitles()).join() === [t0[0], ...t0.slice(1).reverse()].join(), (await rowTitles()).join() + ' / ' + t0.join()); // 최신순으로 바꿔도 지금 곡이 맨 위, 그 아래는 최신순으로 이어짐
   await shot('14c-mini-chips');
   // 마우스를 내렸다가 다시 올려도 방금 고른 플레이리스트와 정렬이 그대로여야 한다
   const picked = await text('.mini-pan.left .mini-row.ctr .in > span:first-child');

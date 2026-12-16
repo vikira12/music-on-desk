@@ -506,6 +506,8 @@
 .bar-pan .mini-pan { position: static; margin: 0; height: 100%; flex: none; }
 .bar-pan .mini-wheel { height: calc(var(--h) - 38px); padding: 6px; scroll-snap-type: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
 /* 초소형·바 오른쪽 목록의 곡 정렬 칩 */
+.pan-sec { margin: 6px 8px 2px; }
+.pan-sec:first-child { margin-top: 2px; }
 .pan-chips { display: flex; gap: 4px; padding: 6px 10px 0; }
 .pan-chips button { flex: none; height: 22px; padding: 0 9px; border: 0; border-radius: 999px; background: transparent; color: var(--text-3); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
 .pan-chips button:hover { color: var(--text); }
