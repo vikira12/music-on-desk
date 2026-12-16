@@ -238,7 +238,7 @@ class SpotifyPlayer extends EventEmitter {
     let diff = on ? 1 : -1;
     if (tracks) {
       const before = tracks.length, rest = tracks.filter((t) => t.id !== id);
-      if (on && this.known.has(id)) rest.splice(at ?? rest.length, 0, this.known.get(id));
+      if (on && this.known.has(id)) rest.splice(at ?? rest.length, 0, { ...this.known.get(id), addedAt: Date.now() }); // 담은 때가 있어야 '최신' 정렬에서 맨 위로 온다
       tracks.splice(0, before, ...rest);
       diff = rest.length - before;
       if (on && !this.known.has(id)) this.cache.delete('t:' + listId);

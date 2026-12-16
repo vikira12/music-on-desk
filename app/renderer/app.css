@@ -24,6 +24,13 @@ button.art { -webkit-app-region: no-drag; }
 /* player.css의 '.skin-vinyl .bar .art'는 스킨과 바가 같은 요소라 적용되지 않는다. 원판 자리(60px)를 확보 */
 .bar.skin-vinyl .art:not(.tile) { width: 60px; }
 .bar.flip:not(.skin-vinyl) .art .cover { margin-left: 0; }
+/* 바에 셔플 버튼까지 다섯 개가 들어가므로 간격과 버튼 폭을 줄여 곡명 자리를 남긴다 */
+.bar { gap: 8px; }
+.bar .ctrls { gap: 0; }
+.bar .ctrls .ib:not(.play) { width: 26px; }
+.bar .ctrls .ib:not(.play) svg { width: 18px; height: 18px; }
+.bar .hov { margin-left: -8px; }
+.bar.flip .hov { margin-left: 0; margin-right: -8px; }
 /* 반전된 바에서 긴 가수 이름이 버튼 위로 넘치지 않게 */
 .bar.flip .title, .bar.flip .sub { max-width: 100%; }
 /* 가져오기 · 구독 화면 */

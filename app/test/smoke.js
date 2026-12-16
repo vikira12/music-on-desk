@@ -272,11 +272,15 @@ async function main() {
   { const st = p.state(), rows = await js(`[...document.querySelectorAll('.mini-pan.right .mini-wheel .mini-row .in span span:first-child span:first-child')].slice(0, 3).map((e) => e.textContent)`);
     const q = p.queue, want = [0, 1, 2].map((k) => q.tracks[(q.index + k) % q.tracks.length].title);
     ok('목록은 지금 곡이 맨 위, 그 아래는 다음에 나올 곡', rows.join('|') === want.join('|') && !st.shuffle, rows.join('|') + ' / ' + want.join('|')); }
+  const rest = () => js(`document.querySelectorAll('.mini-pan.right .pan-sec')[1]?.textContent`);
+  ok('기본 순서는 다음 재생', (await rest()) === '다음 재생', await rest());
   // 셔플을 켜도 목록은 재생목록 순서 그대로이고, 셔플한 순서는 '셔플' 칸에서만 보인다
   { const titles = () => js(`[...document.querySelectorAll('.mini-pan.right .mini-wheel .mini-row .in span span:first-child span:first-child')].slice(0, 4).map((e) => e.textContent)`);
     const before = (await titles()).join('|'); p.shuffle(true); await wait(500);
     ok('셔플을 켜도 목록 순서는 그대로', (await titles()).join('|') === before && (await has('.mini-pan.right .pan-chips [data-val="shuffle"]')));
+    ok('셔플 중 재생목록 순서에는 다음 재생이라고 하지 않음', (await rest()) === '이 목록의 다른 곡', await rest());
     await click('.mini-pan.right .pan-chips [data-val="shuffle"]', 500);
+    ok('셔플 칸은 다음 재생', (await rest()) === '다음 재생', await rest());
     ok('셔플 칸은 지금 곡 다음에 셔플한 순서', (await text('.mini-pan.right .pan-chips .sel')) === '셔플' && (await titles())[0] === before.split('|')[0] && (await titles()).join('|') !== before, (await titles()).join('|'));
     p.shuffle(false); await wait(500);
     ok('셔플을 끄면 셔플 칸이 사라지고 기본 순서로', !(await has('.pan-chips [data-val="shuffle"]')) && (await titles()).join('|') === before); }
@@ -288,6 +292,7 @@ async function main() {
   const t0 = await rowTitles();
   await click('.mini-pan.right .pan-chips [data-val="recent"]', 400);
   ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-chips .sel')) === '최신' && (await rowTitles()).join() === [t0[0], ...t0.slice(1).reverse()].join(), (await rowTitles()).join() + ' / ' + t0.join()); // 최신순으로 바꿔도 지금 곡이 맨 위, 그 아래는 최신순으로 이어짐
+  ok('정렬을 바꾸면 다음 재생이라고 하지 않음', (await rest()) === '이 목록의 다른 곡', await rest());
   await shot('14c-mini-chips');
   // 마우스를 내렸다가 다시 올려도 방금 고른 플레이리스트와 정렬이 그대로여야 한다
   const picked = await text('.mini-pan.left .mini-row.ctr .in > span:first-child');
@@ -302,6 +307,7 @@ async function main() {
   await move('.bar .art'); await wait(700);
   ok('바: 커버에 올리면 목록 두 개', (await js(`document.querySelectorAll('.bar-pan .mini-pan').length`)) === 2);
   ok('바: 목록이 창 안에 들어옴', await js(`(() => { const r = document.querySelector('.bar-pan')?.getBoundingClientRect(); return !!r && r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`));
+  { const w = await js(`document.querySelector('.bar .meta').getBoundingClientRect().width`); ok('바: 마우스를 올려도 곡명 자리가 남음', w >= 90, w); }
   await shot('14b-bar-panels');
   // 셔플: 바 컨트롤의 버튼이 셔플을 켜고 끈다(목록 머리에는 따로 두지 않는다)
   const sh0 = p.state().shuffle;

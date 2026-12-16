@@ -432,12 +432,14 @@
     const canShuf = !!(o.shuffle && o.panOrder && o.panShuf), mode = o.panSort === 'shuffle' && canShuf ? 'shuffle' : o.settings.trackSort, all = o.panTracks || [], base = mode === 'shuffle' ? o.panShuf.map((i) => [all[i], i]).filter(([t]) => t) : sortTracks(all, mode, o.panList === 'liked');
     // Spotify 재생목록처럼: 지금 재생 중인 목록이면 고른 정렬 순서에서 지금 곡이 맨 위, 그 아래가 다음에 나올 곡
     const cur = o.panOrder && mode !== 'shuffle' ? base.findIndex(([t]) => t.id === o.track?.id) : -1, shown = cur > 0 ? [...base.slice(cur), ...base.slice(0, cur)] : base, playing = o.panOrder && shown[0]?.[0].id === o.track?.id;
+    // Spotify는 원래 순서(셔플 중에는 셔플 순서)로 이어 튼다. 보이는 순서가 그와 다르면 '다음 재생'이라고 하지 않는다
+    const restLabel = mode === 'shuffle' || (mode === 'default' && !o.shuffle) ? '다음 재생' : '이 목록의 다른 곡';
     const chips = `<div class="pan-chips" role="radiogroup" aria-label="곡 정렬">${[...TRACK_SORTS, ...(o.shuffle && o.panOrder ? [['shuffle', '셔플']] : [])].map(([v, lb]) => `<button class="${v === mode ? 'sel' : ''}" role="radio" aria-checked="${v === mode}" data-act="pan-sort" data-val="${v}">${lb}</button>`).join('')}</div>`;
     const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count}</span></span></button>`).join('')}</div></div>
     <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>${chips}
-      <div class="mini-wheel has-chips" data-wheel data-key="${esc(l.id)}">${shown.map(([t, i], k) => `${playing && k < 2 ? `<p class="cap pan-sec">${k ? '다음 재생' : '지금 재생 중'}</p>` : ''}
+      <div class="mini-wheel has-chips" data-wheel data-key="${esc(l.id)}">${shown.map(([t, i], k) => `${playing && k < 2 ? `<p class="cap pan-sec">${k ? restLabel : '지금 재생 중'}</p>` : ''}
         <button class="mini-row${o.track?.id === t.id ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
           <span class="in" style="animation-delay:${Math.min(i, 7) * 30}ms"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:13px;font-weight:650"><span style="${one}">${esc(t.title)}</span>${badge(t)}</span>

@@ -105,7 +105,7 @@ class MockPlayer extends EventEmitter {
   like(id, on) { on ? this.add(LIKED, id) : this.remove(LIKED, id); }
   add(listId, id, at) {
     const l = this.list(listId), t = this.tracks.get(id);
-    if (t && !l.tracks.some((x) => x.id === id)) l.tracks.splice(at ?? (listId === LIKED ? 0 : l.tracks.length), 0, t);
+    if (t && !l.tracks.some((x) => x.id === id)) l.tracks.splice(at ?? (listId === LIKED ? 0 : l.tracks.length), 0, { ...t, addedAt: Date.now() });
     this.set({});
   }
   remove(listId, id) {

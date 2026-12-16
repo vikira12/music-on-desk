@@ -65,6 +65,7 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
   await p.add('abc', 'spotify:track:2', 0); await p.add('abc', 'spotify:track:2');
   assert.equal(log.filter((l) => l.k === 'POST /playlists/abc/items').length, 1);
   assert.deepEqual([await names(), (await one()).count, (await one()).has], [['곡2', '곡1'], 3, true]);
+  assert.ok((await p.playlistTracks('abc'))[0].addedAt > Date.now() - 60000, '방금 담은 곡에도 담은 때가 있다');
   await p.remove('abc', 'spotify:track:2');
   assert.deepEqual([await names(), (await one()).count, (await one()).has], [['곡1'], 2, false]);
   routes['DELETE /me/library'] = routes['PUT /me/library'] = () => null;
