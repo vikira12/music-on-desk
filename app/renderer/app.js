@@ -1,0 +1,511 @@
+/* 화면 상태, 마우스 처리, 그리기. 재생 정보는 main 프로세스의 플레이어에서 받는다. */
+(function () {
+  'use strict';
+  const G = window.Gyeotnun, api = window.gyeot;
+  const stage = document.getElementById('stage');
+  const MINI = 72, BAR = 360, CARD = 320;
+
+  const ui = {
+    view: 'bar', enter: '', slide: '', toast: null, back: false,
+    open: false, panList: null, panTracks: null, panFlip: false, center: 0,
+    lists: null, list: null, tracks: null, target: null, filter: '', from: 'card',
+    query: '', results: null, recent: null,
+    draft: null, fix: -1, matching: false, making: false, picking: false, confirm: '', into: false, form: null
+  };
+  let S, L, P;                       // 설정, 창 안 배치, 재생 상태
+  let shownKey = '', ab = false, dir = 'next', scrub = null;
+  let tHover, tMorph, tToast, tSearch, toastId = 0;
+  const shifts = new Map();          // 곡명이 넘치는 길이 (화면별)
+
+  const TYPING = ['search', 'add', 'imports', 'draft', 'sub'];
+  const progress = () => {
+    if (!P.track) return 0;
+    if (scrub?.kind === 'seek') return scrub.f * P.track.durationMs;
+    return Math.min(P.track.durationMs, P.progressMs + (P.playing && P.status === 'ready' ? Date.now() - P.at : 0));
+  };
+  const reason = (e) => /Error: !(.+)$/.exec(e.message)?.[1] || '요청을 처리하지 못했어요';
+  async function call(cmd, ...args) {
+    try { return await api.player(cmd, ...args); } catch (e) { console.error(cmd, e); flash(reason(e)); throw e; }
+  }
+  const run = (cmd, ...args) => call(cmd, ...args).catch(() => {});
+
+  /* ---------- 그리기 ---------- */
+  const shiftKey = () => ui.view + '|' + P.track?.id;
+  function model() {
+    return { ...P, ...ui, settings: S, layout: L, flip: L.flip, progress: progress(), shift: shifts.get(shiftKey()) || 0 };
+  }
+  function render() {
+    const o = model(), v = ui.view, tile = S.shape === 'tile';
+    let html, w;
+    if (v === 'mini') {
+      w = tile ? 72 : 64;
+      html = G.mini(o) + (ui.open && ui.lists ? G.miniPanels(o) : '');
+    } else if (v === 'grow' || v === 'shrink') { w = BAR; html = G.morphing(o, v); }
+    else if (v === 'bar') { w = BAR; html = G.miniBar(o); }
+    else { w = CARD; html = G[v](o); }
+    const left = L.flip ? L.ox + MINI - w : L.ox;
+    const top = v === 'mini' ? L.oy + (tile ? 0 : 4) : w === CARD ? L.oy - L.cardUp : L.oy;
+    const box = v === 'mini' ? `width:${w}px;height:${w}px;` : w === BAR ? 'width:360px;height:72px;' : '';
+    const full = `<div class="${v === 'mini' ? 'mini-host' : 'host'}" style="${box}left:${left}px;top:${top}px">${html}</div>`;
+
+    // 화면 종류가 바뀌면 새로 그리고, 같으면 달라진 곳만 고쳐 애니메이션이 끊기지 않게 한다
+    const key = [v, v === 'tracks' ? ui.list.id : '', ['mini', 'bar', 'card'].includes(v) ? P.status : ''].join(':');
+    if (key !== shownKey || !stage.firstElementChild) { stage.innerHTML = full; shownKey = key; }
+    else {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = full;
+      patch(stage.firstElementChild, tpl.content.firstElementChild);
+    }
+    measureTitle();
+  }
+  function patch(a, b) {
+    if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || (a.nodeType === 1 && a.dataset.key !== b.dataset.key)) return a.replaceWith(b);
+    if (a.nodeType === 3) { if (a.data !== b.data) a.data = b.data; return; }
+    if (a.nodeName === 'svg') { if (a.outerHTML !== b.outerHTML) a.replaceWith(b); return; }
+    if (a.nodeName === 'INPUT') { if (document.activeElement !== a && a.value !== b.getAttribute('value')) a.value = b.getAttribute('value'); return; }
+    for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+    for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+    const ac = [...a.childNodes], bc = [...b.childNodes];
+    bc.forEach((n, i) => (ac[i] ? patch(ac[i], n) : a.appendChild(n)));
+    ac.slice(bc.length).forEach((n) => n.remove());
+  }
+  function measureTitle() {
+    if (ui.view !== 'bar' && ui.view !== 'card') return;
+    const el = stage.querySelector('[data-title]');
+    if (!el || shifts.has(shiftKey())) return;
+    const over = el.firstElementChild.offsetWidth - el.clientWidth;
+    shifts.set(shiftKey(), over > 1 ? over + 24 : 0);
+    if (over > 1) render();
+  }
+  function tick() {
+    if (!P?.track || P.status !== 'ready') return;
+    const ms = progress(), pct = (ms / P.track.durationMs * 100).toFixed(2) + '%';
+    const bar = stage.querySelector('[data-slide="seek"], .mini-prog');
+    if (bar) { bar.querySelector('[data-fill]').style.width = pct; const k = bar.querySelector('[data-knob]'); if (k) k.style.left = pct; }
+    const cur = stage.querySelector('[data-cur]'); if (cur) cur.textContent = G.fmt(ms);
+    const lp = stage.querySelector('.mini.lp'); if (lp) lp.style.setProperty('--p', pct);
+  }
+
+  /* ---------- 화면 이동 ---------- */
+  function go(view, enter = '') {
+    clearTimeout(tMorph); clearTimeout(tHover);
+    const typing = TYPING.includes(view);
+    if (typing !== TYPING.includes(ui.view)) api.ui('typing', typing);
+    Object.assign(ui, { view, enter, open: false, slide: '' });
+    if (view !== 'card' && view !== 'bar') ui.toast = null;
+    if (view === 'mini' || view === 'bar') api.ui('set', 'view', view);
+    render();
+    if (view === 'search' || view === 'add') setTimeout(() => stage.querySelector('input')?.focus(), 60);
+  }
+  function morph(kind) {
+    const tile = S.shape === 'tile';
+    go(kind);
+    tMorph = setTimeout(() => (kind === 'grow' ? go('bar', tile ? 'unfold-tile' : 'unfold') : go('mini', tile ? '' : 'in')), kind === 'grow' ? 420 : 240);
+  }
+  function fold() {
+    if (ui.view === 'mini') morph('grow');
+    else if (ui.view === 'bar') morph('shrink');
+    else if (ui.view !== 'grow' && ui.view !== 'shrink') go('bar', 'collapse');
+  }
+  function flash(text, undo) {
+    clearTimeout(tToast);
+    ui.toast = { id: 't' + ++toastId, text, undo };
+    render();
+    tToast = setTimeout(() => { ui.toast = null; render(); }, undo ? 3500 : 2000);
+  }
+
+  /* ---------- 데이터 ---------- */
+  let listSeq = 0;
+  async function loadLists(trackId = P.track?.id, fresh = false, deep = false) {
+    const seq = ++listSeq, r = await call('playlists', trackId, fresh, deep).catch(() => ui.lists || []);
+    if (seq !== listSeq) return; // 늦게 온 예전 결과는 버린다
+    ui.lists = r;
+    if (ui.list) ui.list = r.find((l) => l.id === ui.list.id) || ui.list;
+    render();
+  }
+  async function reloadTracks() {
+    const id = ui.list.id, t = await call('playlistTracks', id).catch(() => null);
+    if (t && ui.list?.id === id) { ui.tracks = t; render(); }
+    loadLists();
+  }
+  // 열려 있는 목록에 바로 담고 뺀다
+  async function editList(cmd, id, at) {
+    const list = ui.list.id;
+    try { await call(cmd, list, id, at); } catch { return false; }
+    if (ui.list?.id === list) await reloadTracks();
+    return true;
+  }
+  async function openList(id) {
+    ui.list = ui.lists.find((l) => l.id === id); ui.tracks = null;
+    go('tracks');
+    const t = await call('playlistTracks', id).catch(() => []);
+    if (ui.list?.id === id) { ui.tracks = t; render(); }
+  }
+  async function openAdd(track) {
+    if (ui.view !== 'add') ui.from = ui.view;
+    ui.target = track; ui.filter = ''; ui.lists = null;
+    go('add');
+    loadLists(track.id, true).then(() => ui.view === 'add' && ui.target === track && loadLists(track.id, false, true));
+  }
+  async function pickList(id, name, has) {
+    const t = ui.target;
+    if (ui.picking) return; // 두 번 눌러도 한 번만
+    ui.picking = true;
+    try { await call(has ? 'remove' : 'add', id, t.id); } catch { return; } finally { ui.picking = false; }
+    leaveAdd();
+    flash(has ? `‘${name}’에서 뺐어요` : `‘${name}’에 담았어요`, () => run(has ? 'add' : 'remove', id, t.id).then(() => (ui.view === 'tracks' ? reloadTracks() : loadLists())));
+  }
+  function leaveAdd() {
+    // 담기를 연 곳으로 돌아간다
+    ui.lists = null; loadLists();
+    if (ui.from === 'tracks') { go('tracks'); run('playlistTracks', ui.list.id).then((t) => { if (t) { ui.tracks = t; render(); } }); } else go(ui.from === 'search' ? 'search' : 'card', ui.from === 'search' ? '' : 'back');
+  }
+  function setQuery(q, now) {
+    clearTimeout(tSearch);
+    ui.query = q; ui.results = null;
+    const key = q.trim();
+    if (key) tSearch = setTimeout(async () => {
+      const r = await call('search', key).catch(() => []);
+      if (ui.query.trim() === key) { ui.results = r; render(); }
+    }, now ? 0 : 300);
+    render();
+  }
+  function rememberQuery() {
+    const q = ui.query.trim();
+    if (q) api.ui('set', 'recentSearches', [q, ...S.recentSearches.filter((x) => x !== q)].slice(0, 6));
+  }
+  function allSongs() { return [...(ui.tracks || []), ...(ui.results || []), ...(ui.recent || [])]; }
+
+  /* ---------- 멜론에서 가져오기 ---------- */
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  function saveDrafts(list) { S = { ...S, drafts: list }; api.ui('set', 'drafts', list); }
+  function keepDraft() {
+    // 찾은 결과도 저장해 껐다 켜도 이어서 한다. 가짜 곡에서 찾은 결과는 저장하지 않는다
+    const kept = (m) => ({ ...m, cands: m.status === 'ok' ? m.cands.filter((c) => c.id === m.pick) : m.cands });
+    const d = { id: ui.draft.id, listId: ui.draft.listId, name: ui.draft.name.trim() || '멜론 플레이리스트', songs: ui.draft.songs.map(({ title, artist, m }) => (m && !P.demo ? { title, artist, m: kept(m) } : { title, artist })) };
+    saveDrafts(S.drafts.some((x) => x.id === d.id) ? S.drafts.map((x) => (x.id === d.id ? d : x)) : [d, ...S.drafts]);
+  }
+  function openDraft(d) { loadLists(undefined, true); Object.assign(ui, { draft: { ...d, songs: d.songs.map((s) => ({ ...s })) }, fix: -1, matching: false }); go('draft'); }
+  function takePaste(data) {
+    const songs = Melon.parse(data);
+    if (!songs.length) return flash('곡 목록을 찾지 못했어요');
+    if (ui.view === 'draft') {
+      const before = ui.draft.songs.length;
+      ui.draft.songs = Melon.merge(ui.draft.songs, songs);
+      keepDraft();
+      const n = ui.draft.songs.length - before;
+      return flash(n ? `${n}곡을 이어 붙였어요` : '이미 있는 곡이에요');
+    }
+    const used = new Set(S.drafts.map((d) => d.name)); let n = 1;
+    while (used.has(`멜론 플레이리스트 ${n}`)) n++;
+    openDraft({ id: newId(), name: `멜론 플레이리스트 ${n}`, songs });
+    keepDraft();
+    flash(`${songs.length}곡을 가져왔어요`);
+  }
+  document.addEventListener('paste', (e) => {
+    if (ui.view !== 'imports' && ui.view !== 'draft') return;
+    const data = { html: e.clipboardData.getData('text/html'), text: e.clipboardData.getData('text/plain') };
+    // 이름 칸에 한 줄을 붙여넣을 때는 평소처럼
+    if (e.target.matches?.('input') && !data.text.trim().includes('\n')) return;
+    e.preventDefault();
+    takePaste(data);
+  });
+  async function findSongs() {
+    const d = ui.draft;
+    ui.matching = true; ui.fix = -1; render();
+    let n = 0;
+    for (const s of d.songs.slice()) {
+      if (!ui.matching || ui.draft !== d) break;
+      if (s.m || !d.songs.includes(s)) continue;
+      try { s.m = await api.match({ title: s.title, artist: s.artist }); } catch (e) { console.error(e); flash(/Error: !/.test(e.message) ? reason(e) : '찾다가 멈췄어요. 다시 눌러 주세요'); break; }
+      if (ui.draft === d && ++n % 20 === 0) keepDraft();
+      if (ui.draft === d && ui.view === 'draft') render();
+    }
+    if (ui.draft === d) { ui.matching = false; keepDraft(); if (ui.view === 'draft') render(); }
+  }
+  async function refind(q) {
+    const s = ui.draft.songs[ui.fix];
+    const r = await call('search', q).catch(() => null);
+    if (!r) return;
+    s.m = { status: r.length ? 'check' : 'none', pick: null, cands: r.slice(0, 6) };
+    keepDraft();
+    r.length ? render() : flash('결과가 없어요');
+  }
+
+  /* ---------- 구독 ---------- */
+  const monthLater = () => { const d = new Date(); return Subs.advance({ date: Subs.ymd(d) }, Subs.ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1))).date; };
+  function saveSubs(list) { S = { ...S, subs: list }; api.ui('set', 'subs', list); }
+  function saveForm() {
+    const f = ui.form, name = f.name.trim(), price = Number(String(f.price).replace(/[,\s원]/g, ''));
+    f.error = !name ? '이름을 적어 주세요.' : !String(f.price).trim() || !Number.isInteger(price) || price < 0 ? '요금을 숫자로 적어 주세요.' : !Subs.isDate(f.date) ? '날짜를 골라 주세요.' : Subs.daysUntil(f.date, Subs.ymd(new Date())) < 0 ? '오늘이나 앞으로의 날짜를 골라 주세요.' : '';
+    if (f.error) return render();
+    const s = { id: f.id || newId(), name, price, date: f.date, day: Number(f.date.slice(8)), trial: f.trial };
+    saveSubs(f.id ? S.subs.map((x) => (x.id === f.id ? s : x)) : [...S.subs, s]);
+    go('subs'); flash('저장했어요');
+  }
+
+  /* ---------- 초소형: 마우스를 올리면 목록 ---------- */
+  async function openPan(listId) {
+    if (!ui.lists) await loadLists();
+    const id = listId || (ui.lists.some((l) => l.id === P.context?.listId) ? P.context.listId : ui.lists[0]?.id);
+    if (!id) return;
+    const tracks = await call('playlistTracks', id).catch(() => []);
+    if (ui.view !== 'mini' || (listId && !ui.open)) return;
+    ui.panFlip = !!listId && !ui.panFlip;
+    Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, tracks.findIndex((t) => t.id === P.track?.id)) });
+    render();
+    const wheel = stage.querySelector('[data-wheel]');
+    if (wheel) wheel.scrollTop = ui.center * 44;
+  }
+  stage.addEventListener('scroll', (e) => {
+    if (!e.target.matches?.('[data-wheel]')) return;
+    const c = Math.round(e.target.scrollTop / 44);
+    if (c === ui.center) return;
+    ui.center = c;
+    [...e.target.children].forEach((r, i) => r.classList.toggle('ctr', i === c));
+  }, true);
+  stage.addEventListener('mouseover', (e) => {
+    if (!e.target.closest('.mini-host')) return;
+    clearTimeout(tHover);
+    if (!ui.open && !press && P.status === 'ready') tHover = setTimeout(() => openPan(), 150);
+  });
+  stage.addEventListener('mouseout', (e) => {
+    const host = e.target.closest('.mini-host');
+    if (host && !host.contains(e.relatedTarget)) closePanSoon();
+  });
+  function closePanSoon() { clearTimeout(tHover); tHover = setTimeout(() => { if (ui.open) { ui.open = false; render(); } }, 300); }
+
+  /* ---------- 빈 곳은 클릭이 뒤로 통과 ---------- */
+  let through = true;
+  function setThrough(on) { if (on !== through) { through = on; api.ui('through', on); } }
+  addEventListener('mousemove', (e) => { if (!press && !scrub) setThrough(!e.target.closest?.('.gp, .mini')); });
+  document.documentElement.addEventListener('mouseleave', () => { if (!press && !scrub) setThrough(true); if (ui.view === 'mini') closePanSoon(); });
+
+  /* ---------- 끌기: 5px 넘게 움직이면 창 이동, 아니면 클릭 ---------- */
+  const FIXED = 'button:not([data-mini]):not(.art), input, label, [data-slide], .row, .p-body, .mini-pan';
+  let press = null, dragged = false;
+  stage.addEventListener('pointerdown', (e) => {
+    dragged = false;
+    if (e.button !== 0) return;
+    const sl = e.target.closest('[data-slide]');
+    if (sl) return startSlide(sl, e);
+    if (!e.target.closest('.gp, .mini') || e.target.closest(FIXED) || ui.view === 'grow' || ui.view === 'shrink') return;
+    press = { x: e.screenX, y: e.screenY, id: e.pointerId, el: e.target };
+  });
+  addEventListener('pointermove', (e) => {
+    if (scrub) return moveSlide(e);
+    if (!press || dragged || Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) < 5) return;
+    dragged = true;
+    clearTimeout(tHover);
+    if (ui.open) { ui.open = false; render(); }
+    if (press.el.isConnected) press.el.setPointerCapture(press.id);
+    stage.querySelector('[data-mini]')?.classList.add('is-dragging');
+    const host = stage.firstElementChild, r = host.getBoundingClientRect();
+    api.ui('drag-start', ui.view === 'mini' ? { x: L.ox, y: L.oy, width: MINI, height: MINI } : { x: r.x, y: r.y, width: r.width, height: r.height });
+  });
+  function release() {
+    if (scrub) return endSlide();
+    if (!press) return;
+    press = null;
+    if (dragged) { api.ui('drag-end'); render(); }
+  }
+  addEventListener('pointerup', release);
+  addEventListener('pointercancel', release);
+
+  /* ---------- 진행 바 · 음량 · 투명도 ---------- */
+  const fraction = (el, e) => { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+  function startSlide(el, e) {
+    el.setPointerCapture(e.pointerId);
+    scrub = { el, kind: el.dataset.slide, f: fraction(el, e) };
+    applySlide();
+  }
+  function moveSlide(e) { scrub.f = fraction(scrub.el, e); applySlide(); }
+  function applySlide() {
+    const { el, kind, f } = scrub, pct = f * 100 + '%';
+    el.querySelector('[data-fill]').style.width = pct;
+    const knob = el.querySelector('[data-knob]'); if (knob) knob.style.left = pct;
+    if (kind === 'seek') { hint(el, f); tick(); }
+    if (kind === 'volume') { P.volume = Math.round(f * 100); P.muted = false; }
+    if (kind === 'alpha') { S = { ...S, alpha: Math.round(40 + f * 60) }; render(); }
+  }
+  function endSlide() {
+    const { el, kind, f } = scrub;
+    if (kind === 'seek') { P.progressMs = f * P.track.durationMs; P.at = Date.now(); unhint(el); run('seek', P.progressMs); }
+    if (kind === 'volume') run('volume', f * 100);
+    if (kind === 'alpha') api.ui('set', 'alpha', S.alpha);
+    scrub = null;
+    render();
+  }
+  function hint(bar, f) {
+    bar.classList.add('is-scrub');
+    let s = bar.querySelector('s'), tip = bar.querySelector('.scrub-tip');
+    if (!s) { s = document.createElement('s'); bar.appendChild(s); tip = document.createElement('span'); tip.className = 'scrub-tip'; bar.appendChild(tip); }
+    s.style.width = tip.style.left = f * 100 + '%';
+    tip.textContent = G.fmt(f * P.track.durationMs);
+  }
+  function unhint(bar) { bar.classList.remove('is-scrub'); bar.querySelectorAll('s, .scrub-tip').forEach((n) => n.remove()); }
+  stage.addEventListener('mousemove', (e) => {
+    if (scrub) return;
+    const bar = e.target.closest('[data-slide="seek"]');
+    stage.querySelectorAll('.is-scrub').forEach((n) => n !== bar && unhint(n));
+    if (bar && P.track) hint(bar, fraction(bar, e));
+  });
+  stage.addEventListener('mouseleave', () => { if (!scrub) stage.querySelectorAll('.is-scrub').forEach(unhint); });
+
+  /* ---------- 클릭 ---------- */
+  const acts = {
+    toggle: () => run('toggle'),
+    next: () => { dir = 'next'; run('next'); },
+    prev: () => { dir = 'prev'; run('prev'); },
+    shuffle: () => run('shuffle', !P.shuffle),
+    repeat: () => run('repeat', { off: 'all', all: 'one', one: 'off' }[P.repeat]),
+    mute: () => run('mute', !P.muted),
+    like: async () => {
+      const id = P.track.id, on = !P.liked;
+      try { await call('like', id, on); } catch { return; }
+      loadLists();
+      if (on) flash('좋아요 추가됨', () => run('like', id, false).then(() => loadLists()));
+      else { ui.toast = null; render(); }
+    },
+    undo: () => { const u = ui.toast?.undo; clearTimeout(tToast); ui.toast = null; render(); u?.(); },
+    cover: () => morph('shrink'),
+    expand: () => go('card', 'expand'),
+    collapse: () => go('bar', 'collapse'),
+    close: () => api.ui('hide'),
+    back: () => {
+      if (ui.view === 'add') return leaveAdd();
+      if (ui.view === 'search') rememberQuery();
+      if (ui.view === 'search' && ui.into) { ui.into = false; go('tracks'); return reloadTracks(); }
+      go('card', 'back');
+    },
+    nav: (d) => {
+      ui.back = false; ui.into = false; ui.confirm = '';
+      if (d.to === 'lists') loadLists(undefined, true);
+      if (d.to === 'search') { setQuery(''); run('recent').then((r) => { ui.recent = r || []; render(); }); }
+      go(d.to);
+    },
+    'list-open': (d) => openList(d.id),
+    'to-lists': () => { ui.back = true; ui.confirm = ''; go('lists'); loadLists(undefined, true); },
+    'list-ask': (d) => { ui.confirm = d.id; render(); },
+    'list-keep': () => { ui.confirm = ''; render(); },
+    'list-del': async (d) => {
+      const l = ui.lists.find((x) => x.id === d.id);
+      ui.confirm = '';
+      try { await call('deletePlaylist', d.id); } catch { return; }
+      await loadLists();
+      flash(`‘${l.name}’ 삭제했어요`, () => run('restorePlaylist', d.id).then(() => loadLists()));
+    },
+    'track-remove': async (d) => {
+      const i = Number(d.i), t = ui.tracks[i], list = ui.list.id;
+      if (await editList('remove', t.id)) flash('목록에서 뺐어요', () => run('add', list, t.id, i).then(() => (ui.list?.id === list ? reloadTracks() : loadLists())));
+    },
+    'track-add': () => { ui.into = true; setQuery(''); run('recent').then((r) => { ui.recent = r || []; render(); }); go('search'); },
+    'into-add': (d) => editList('add', d.id),
+    'into-remove': (d) => editList('remove', d.id),
+    'track-play': (d) => run('playList', ui.list.id, Number(d.i)),
+    'song-play': (d) => { rememberQuery(); run('playTrack', d.id); },
+    'add-current': () => openAdd(P.track),
+    add: (d) => { const t = allSongs().find((x) => x.id === d.id); if (t) { if (ui.view === 'search') rememberQuery(); openAdd(t); } },
+    'add-pick': (d) => pickList(d.id, d.name, !!d.has),
+    'add-new': async () => {
+      if (ui.picking) return;
+      let name = ui.filter.trim();
+      if (!name) { const used = new Set(ui.lists?.map((l) => l.name)); let n = 1; while (used.has(`새 플레이리스트 ${n}`)) n++; name = `새 플레이리스트 ${n}`; }
+      ui.picking = true;
+      const l = await call('createPlaylist', name).catch(() => null);
+      ui.picking = false;
+      if (l) await pickList(l.id, l.name);
+    },
+    query: (d) => { const i = stage.querySelector('[data-input="query"]'); if (i) { i.value = d.q; i.focus(); } setQuery(d.q, true); },
+    set: (d) => api.ui('set', d.name, d.val),
+    'auto-start': () => api.ui('auto-start', !S.autoStart),
+    paste: async () => takePaste(await api.clipboard()),
+    'to-imports': () => { ui.matching = false; go('imports'); },
+    'draft-open': (d) => openDraft(S.drafts.find((x) => x.id === d.id)),
+    'draft-del': (d) => { const old = S.drafts; saveDrafts(old.filter((x) => x.id !== d.id)); flash('목록을 삭제했어요', () => { saveDrafts(old); render(); }); },
+    'song-drop': (d) => {
+      const i = Number(d.i), s = ui.draft.songs[i], into = ui.draft;
+      into.songs.splice(i, 1); ui.fix = -1; keepDraft();
+      flash('목록에서 뺐어요', () => { if (ui.draft === into) { into.songs.splice(i, 0, s); keepDraft(); render(); } });
+    },
+    match: findSongs,
+    'match-stop': () => { ui.matching = false; render(); },
+    fix: (d) => { ui.fix = ui.fix === Number(d.i) ? -1 : Number(d.i); render(); },
+    'fix-pick': (d) => { const m = ui.draft.songs[ui.fix].m; m.pick = d.id; m.status = 'ok'; ui.fix = -1; keepDraft(); render(); },
+    'draft-make': async () => {
+      const d = ui.draft, ids = [...new Set(d.songs.map((s) => s.m?.pick).filter(Boolean))], name = d.name.trim() || '멜론 플레이리스트';
+      if (ui.making) return;
+      ui.making = true; render();
+      try {
+        const made = G.madeList(ui.lists, d); // 버튼에 보인 그 플레이리스트
+        const l = made ? await call('updateWith', made.id, name, ids) : await call('createWith', name, ids);
+        d.listId = l.id; keepDraft();
+        await loadLists();
+        if (ui.view !== 'draft' || ui.draft !== d) return;
+        await openList(l.id);
+        flash(!made ? `${l.count}곡을 담았어요` : l.count ? `새로 ${l.count}곡을 담았어요` : '이미 모두 담겨 있어요');
+      } catch { await loadLists(); } finally { ui.making = false; render(); }
+    },
+    'to-settings': () => go('settings'),
+    'to-subs': () => go('subs'),
+    'sub-new': () => { ui.form = { id: '', name: '', price: '', date: monthLater(), trial: false, error: '' }; go('sub'); },
+    'sub-edit': (d) => { ui.form = { ...S.subs.find((s) => s.id === d.id), error: '' }; go('sub'); },
+    'sub-plan': (d) => { const p = Subs.PRICES[d.i]; Object.assign(ui.form, { name: `${p.name} ${p.plan}`, price: p.price, error: '' }); render(); },
+    'sub-trial': () => { ui.form.trial = !ui.form.trial; render(); },
+    'sub-save': saveForm,
+    'sub-del': () => { const old = S.subs; saveSubs(old.filter((s) => s.id !== ui.form.id)); go('subs'); flash('구독을 삭제했어요', () => { saveSubs(old); render(); }); },
+    'on-top': () => api.ui('set', 'onTop', !S.onTop),
+    login: () => run('login'),
+    logout: () => run('logout'),
+    action: () => run({ login: 'login', nodevice: 'openApp' }[P.status] || 'retry'),
+    'open-spotify': () => run('openTrack'),
+    'pan-list': (d) => openPan(d.id),
+    'pan-song': (d) => run('playList', ui.panList, Number(d.i))
+  };
+  stage.addEventListener('click', (e) => {
+    if (dragged) { dragged = false; return; }
+    if (e.target.closest('[data-mini]')) return morph('grow');
+    const b = e.target.closest('[data-act]');
+    if (b && !b.disabled) acts[b.dataset.act]?.(b.dataset);
+  });
+  stage.addEventListener('input', (e) => {
+    if (e.target.dataset.input === 'query') setQuery(e.target.value);
+    if (e.target.dataset.input === 'filter') { ui.filter = e.target.value; render(); }
+    if (e.target.dataset.input === 'draft-name') { ui.draft.name = e.target.value; keepDraft(); }
+    if (e.target.dataset.input?.startsWith('f-')) ui.form[e.target.dataset.input.slice(2)] = e.target.value;
+  });
+  addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape' && TYPING.includes(ui.view)) (stage.querySelector('.p-head [data-act]') || stage).click();
+    if (e.key === 'Enter' && e.target.dataset?.input === 'fix' && e.target.value.trim()) refind(e.target.value.trim());
+    if (e.key === 'Enter' && e.target.dataset?.input?.startsWith('f-')) saveForm();
+    if (e.key === 'Enter' && e.target.dataset?.input === 'query') { rememberQuery(); setQuery(e.target.value, true); }
+  });
+  stage.addEventListener('animationend', (e) => {
+    // 펼침 효과의 clip-path가 남으면 그림자가 잘리므로 끝나면 뗀다
+    if (['gp-unfold', 'gp-fold'].includes(e.animationName)) { ui.enter = ''; render(); }
+  });
+
+  /* ---------- 시작 ---------- */
+  api.on('state', (s) => {
+    if (!S) return;
+    const changed = P.track && s.track && P.track.id !== s.track.id;
+    P = s;
+    if (changed) { ab = !ab; ui.slide = `${dir}-${ab ? 'a' : 'b'}`; dir = 'next'; if (!scrub) ui.toast = null; }
+    if (P.status !== 'ready') ui.open = false;
+    render();
+  });
+  api.on('layout', (l) => { L = l; if (S) render(); });
+  api.on('settings', (s) => { if (S) { S = s; shifts.clear(); render(); } });
+  api.on('visible', (v) => { document.body.style.display = v ? '' : 'none'; if (v && S) render(); });
+  api.on('fold', fold);
+  api.on('open', (v) => S && go(v));
+  api.init().then(async (d) => {
+    S = d.settings; L = d.layout; P = d.state;
+    ui.view = S.view;
+    await document.fonts.ready;
+    render();
+    setInterval(tick, 250);
+    loadLists();
+  });
+})();

@@ -1,0 +1,358 @@
+// Spotify Web API로 공식 앱을 조종하는 플레이어. mock.js와 같은 메서드와 'state' 이벤트를 제공한다.
+const { EventEmitter } = require('node:events');
+const crypto = require('node:crypto');
+const http = require('node:http');
+
+const API = 'https://api.spotify.com/v1', ACCOUNTS = 'https://accounts.spotify.com';
+const SCOPES = ['user-read-playback-state', 'user-modify-playback-state', 'user-read-recently-played', 'user-library-read', 'user-library-modify',
+  'playlist-read-private', 'playlist-read-collaborative', 'playlist-modify-private', 'playlist-modify-public'].join(' ');
+const LIKED = 'liked', MAX_TRACKS = 500;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// message가 '!'로 시작하면 화면에 그대로 보여준다
+class ApiError extends Error { constructor(status, message, reason) { super(message); this.status = status; this.reason = reason; } }
+
+const image = (list, want) => { const s = (list || []).slice().sort((a, b) => (a.width || 999) - (b.width || 999)); return (s.find((i) => (i.width || 999) >= want) || s.at(-1))?.url || null; };
+function toTrack(t) {
+  if (!t?.uri || !t.name) return null;
+  const imgs = t.album?.images || t.images || t.show?.images;
+  return { id: t.uri, title: t.name, artist: (t.artists || []).map((a) => a.name).join(', ') || t.show?.name || '', durationMs: t.duration_ms || 1, cover: image(imgs, 300), explicit: !!t.explicit };
+}
+
+class SpotifyPlayer extends EventEmitter {
+  // deps: clientId, store{load,save,clear}, open(url), colors(url) → [c1, c2] | null, fetch
+  constructor(deps) {
+    super();
+    Object.assign(this, { fetch: globalThis.fetch, colors: async () => null, ...deps });
+    this.demo = false;
+    this.visible = true;
+    this.cache = new Map();
+    this.known = new Map(); // 본 적 있는 곡
+    this.snaps = new Map(); // 플레이리스트 버전
+    this.deleted = new Map();
+    this.tokens = this.store.load();
+    this.user = null;
+    this.s = { status: this.tokens ? 'loading' : 'login', playing: false, progressMs: 0, at: Date.now(), shuffle: false, repeat: 'off', volume: 50, muted: false, track: null, liked: false, listId: null };
+  }
+  start() { if (this.tokens) this.poll(); }
+  stop() { clearTimeout(this.timer); this.server?.close(); }
+
+  // ---- 상태 ----
+  position() { const s = this.s; return s.track ? Math.min(s.track.durationMs, s.progressMs + (s.playing ? Date.now() - s.at : 0)) : 0; }
+  state() {
+    const { listId, ...s } = this.s;
+    return { ...s, demo: false, user: this.user, progressMs: this.position(), at: Date.now(), context: { listId } };
+  }
+  set(patch) {
+    Object.assign(this.s, { progressMs: this.position(), at: Date.now() }, patch);
+    this.emit('state', this.state());
+  }
+
+  // ---- 로그인 (PKCE, 비밀 키 없음) ----
+  async login() {
+    this.server?.close();
+    const verifier = crypto.randomBytes(48).toString('base64url'), state = crypto.randomBytes(16).toString('hex');
+    const server = this.server = http.createServer();
+    const listen = (port) => new Promise((ok, no) => { server.once('error', no); server.listen(port, '127.0.0.1', () => { server.off('error', no); ok(); }); });
+    await listen(8888).catch(() => listen(0)); // PKCE의 127.0.0.1 주소는 포트가 달라도 된다
+    const redirect = `http://127.0.0.1:${server.address().port}/callback`;
+    const timer = setTimeout(() => server.close(), 300000);
+    server.on('close', () => clearTimeout(timer));
+    server.on('request', async (req, res) => {
+      const url = new URL(req.url, redirect);
+      const page = (code, text) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }); res.end(`<!doctype html><meta charset="utf-8"><title>music on desk</title><body style="font:18px system-ui;display:grid;place-items:center;height:90vh;background:#17120F;color:#F5EDE2"><p>${text}</p>`); };
+      if (url.pathname !== '/callback' || url.searchParams.get('state') !== state) return page(404, '잘못된 요청이에요.');
+      const code = url.searchParams.get('code');
+      if (!code) { page(200, '로그인을 취소했어요. 이 창을 닫아도 돼요.'); return server.close(); }
+      try {
+        await this.token({ grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier });
+        page(200, '연결했어요! 이 창을 닫고 music on desk를 확인하세요.');
+        this.set({ status: 'loading' });
+        this.poll();
+      } catch (e) { console.error('로그인', e.message); page(500, '연결하지 못했어요. music on desk에서 다시 로그인해 주세요.'); }
+      server.close();
+    });
+    this.open(`${ACCOUNTS}/authorize?` + new URLSearchParams({ client_id: this.clientId, response_type: 'code', redirect_uri: redirect, state, scope: SCOPES, code_challenge_method: 'S256', code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url') }));
+  }
+  logout() {
+    clearTimeout(this.timer);
+    this.tokens = null; this.user = null; this.cache.clear(); this.store.clear();
+    this.set({ status: 'login', playing: false, track: null });
+  }
+  async token(params) {
+    const r = await this.fetch(`${ACCOUNTS}/api/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...params, client_id: this.clientId }).toString() });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new ApiError(r.status, d.error_description || d.error || '토큰 오류', d.error);
+    this.tokens = { access: d.access_token, refresh: d.refresh_token || this.tokens?.refresh, expires: Date.now() + d.expires_in * 1000 };
+    this.store.save(this.tokens);
+  }
+  async access() {
+    if (!this.tokens) throw new ApiError(401, '!먼저 Spotify에 로그인해 주세요');
+    if (Date.now() > this.tokens.expires - 60000) {
+      // 갱신 토큰은 한 번 쓰면 바뀔 수 있으므로 동시에 두 번 요청하지 않는다
+      this.refreshing ||= this.token({ grant_type: 'refresh_token', refresh_token: this.tokens.refresh }).finally(() => { this.refreshing = null; });
+      try { await this.refreshing; } catch (e) { if (e.reason === 'invalid_grant') { this.logout(); throw new ApiError(401, '!로그인이 만료됐어요. 다시 로그인해 주세요'); } throw e; }
+    }
+    return this.tokens.access;
+  }
+  async api(method, path, body, tries = 0) {
+    const token = await this.access();
+    if (Date.now() < (this.blockedUntil || 0)) throw new ApiError(429, '!Spotify 요청이 많아 잠시 쉬는 중이에요');
+    const r = await this.fetch(path.startsWith('http') ? path : API + path, {
+      method, signal: AbortSignal.timeout(15000),
+      headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'ko-KR,ko;q=0.9', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined
+    });
+    const text = await r.text();
+    let d = null; try { d = text ? JSON.parse(text) : null; } catch { /* 재생 명령은 JSON이 아닌 본문을 주기도 한다 */ }
+    if (r.ok) return r.status === 204 ? null : d;
+    const reason = d?.error?.reason || d?.reason;
+    if (r.status === 401 && !tries && this.tokens) { this.tokens.expires = 0; return this.api(method, path, body, 1); }
+    if (r.status === 429) {
+      const sec = Number(r.headers.get('retry-after')) || 5;
+      if (reason !== 'QUOTA_EXCEEDED' && sec <= 20 && tries < 3) { await wait(sec * 1000); return this.api(method, path, body, tries + 1); }
+      this.blockedUntil = Date.now() + Math.max(sec, reason === 'QUOTA_EXCEEDED' ? 300 : 0) * 1000;
+      throw new ApiError(429, reason === 'QUOTA_EXCEEDED' ? '!Spotify 사용 한도에 닿았어요. 나중에 다시 해 주세요' : '!Spotify 요청이 많아 잠시 쉬는 중이에요', reason);
+    }
+    if (r.status === 403 && /premium/i.test(`${reason} ${d?.error?.message}`)) throw new ApiError(403, '!이 기능은 Spotify Premium이 필요해요', reason);
+    throw new ApiError(r.status, d?.error?.message || `HTTP ${r.status}`, reason);
+  }
+
+  // ---- 재생 상태 확인 ----
+  poll(delay = 0) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.refresh(), delay);
+  }
+  nextDelay() {
+    const s = this.s;
+    if (s.status === 'login') return null;
+    if (this.blockedUntil > Date.now()) return this.blockedUntil - Date.now() + 500;
+    if (s.status !== 'ready') return 10000;
+    if (!s.playing) return this.visible ? 10000 : 60000;
+    return Math.min(this.visible ? 5000 : 30000, Math.max(800, s.track.durationMs - this.position() + 600)); // 곡이 끝나면 바로 확인
+  }
+  async refresh() {
+    const seq = this.seq = (this.seq || 0) + 1;
+    try {
+      if (!this.user) { const me = await this.api('GET', '/me'); this.user = { id: me.id, name: me.display_name || me.id }; }
+      const p = await this.api('GET', '/me/player?additional_types=track,episode');
+      if (seq !== this.seq || !this.tokens) return; // 그 사이 다른 조작이 있었으면 버린다
+      if (p?.item) await this.apply(p); else await this.idle();
+    } catch (e) {
+      if (!this.tokens) return;
+      console.error('상태 확인', e.status || '', e.message);
+      if (seq === this.seq && !(e.status === 429 && this.s.track)) this.set({ status: e.status ? 'error' : 'offline' });
+    }
+    if (seq === this.seq) { const d = this.nextDelay(); if (d) this.poll(d); }
+  }
+  async apply(p) {
+    const track = this.know(toTrack(p.item)), old = this.s.track, same = old?.id === track.id;
+    if (same) track.colors = old.colors;
+    const listId = p.context?.uri?.match(/^spotify:playlist:(\w+)$/)?.[1] || (/:collection$/.test(p.context?.uri || '') ? LIKED : null);
+    const vol = p.device?.volume_percent;
+    Object.assign(this.s, { progressMs: p.progress_ms || 0, at: Date.now() });
+    if (!same) { const [colors, liked] = await Promise.all([this.colors(track.cover).catch(() => null), this.isLiked(track.id).catch(() => false)]); track.colors = colors; this.s.liked = liked; }
+    this.set({
+      status: 'ready', track, playing: p.is_playing, listId, shuffle: !!p.shuffle_state, repeat: { context: 'all', track: 'one' }[p.repeat_state] || 'off',
+      ...(vol == null ? {} : vol === 0 && this.s.muted ? {} : { volume: vol, muted: false })
+    });
+  }
+  // 재생 중인 곳이 없을 때: 켜진 앱이 있으면 마지막 곡을 멈춘 상태로 보여준다
+  async idle() {
+    const { devices } = await this.api('GET', '/me/player/devices');
+    if (!devices.length) return this.set({ status: 'nodevice', playing: false });
+    if (!this.s.track) {
+      const [t] = await this.recent();
+      if (!t) return this.set({ status: 'nodevice', playing: false });
+      t.colors = await this.colors(t.cover).catch(() => null);
+      this.set({ status: 'ready', playing: false, track: t, progressMs: 0, liked: await this.isLiked(t.id).catch(() => false) });
+    } else this.set({ status: 'ready', playing: false });
+  }
+  async isLiked(id) { return /^spotify:(track|episode):/.test(id) ? !!(await this.api('GET', `/me/library/contains?uris=${encodeURIComponent(id)}`))?.[0] : false; }
+
+  // ---- 조작 ----
+  // 화면을 먼저 바꾸고 명령을 보낸다. 활성 기기가 없으면 켜져 있는 앱(PC 우선)에 보낸다
+  async control(method, path, body, patch) {
+    this.seq = (this.seq || 0) + 1;
+    if (patch) this.set(patch);
+    try {
+      await this.api(method, path, body).catch(async (e) => {
+        if (e.status !== 404) throw e;
+        const { devices } = await this.api('GET', '/me/player/devices');
+        const d = devices.find((x) => x.type === 'Computer') || devices[0];
+        if (!d) { this.set({ status: 'nodevice', playing: false }); throw new ApiError(404, '!Spotify 앱을 켜주세요'); }
+        if (path === '/me/player/play' && !body && this.s.track) body = { uris: [this.s.track.id], position_ms: Math.round(this.position()) };
+        await this.api(method, `${path}${path.includes('?') ? '&' : '?'}device_id=${d.id}`, body);
+      });
+    } finally { this.poll(500); }
+  }
+  toggle() { const on = !this.s.playing; return this.control('PUT', `/me/player/${on ? 'play' : 'pause'}`, null, { playing: on }); }
+  next() { return this.control('POST', '/me/player/next'); }
+  prev() { return this.position() > 3000 ? this.seek(0) : this.control('POST', '/me/player/previous'); }
+  seek(ms) { const v = Math.max(0, Math.round(ms)); return this.control('PUT', `/me/player/seek?position_ms=${v}`, null, { progressMs: v }); }
+  shuffle(on) { return this.control('PUT', `/me/player/shuffle?state=${!!on}`, null, { shuffle: !!on }); }
+  repeat(mode) { return this.control('PUT', `/me/player/repeat?state=${{ all: 'context', one: 'track' }[mode] || 'off'}`, null, { repeat: mode }); }
+  volume(v) { const n = Math.max(0, Math.min(100, Math.round(v))); return this.control('PUT', `/me/player/volume?volume_percent=${n}`, null, { volume: n, muted: false }); }
+  mute(on) { return this.control('PUT', `/me/player/volume?volume_percent=${on ? 0 : this.s.volume}`, null, { muted: !!on }); }
+  async playList(listId, index = 0) {
+    const tracks = await this.playlistTracks(listId), t = tracks[index];
+    if (!t) return;
+    const body = listId === LIKED ? { uris: tracks.slice(index, index + 100).map((x) => x.id) } : { context_uri: `spotify:playlist:${listId}`, offset: { uri: t.id } };
+    return this.control('PUT', '/me/player/play', body);
+  }
+  playTrack(id) { return this.control('PUT', '/me/player/play', { uris: [id] }); }
+  async like(id, on) {
+    await this.api(on ? 'PUT' : 'DELETE', `/me/library?uris=${encodeURIComponent(id)}`);
+    await this.edited(LIKED, id, on, 0);
+    if (this.s.track?.id === id) this.set({ liked: !!on });
+  }
+  // at: 되돌릴 때 원래 자리. 이미 있는 곡은 또 담지 않는다
+  async add(listId, id, at) {
+    if (listId === LIKED) return (await this.isLiked(id)) ? undefined : this.like(id, true);
+    if ((await this.playlistTracks(listId)).some((t) => t.id === id)) return;
+    const r = await this.api('POST', `/playlists/${listId}/items`, { uris: [id], ...(Number.isInteger(at) ? { position: at } : {}) });
+    await this.edited(listId, id, true, at, r);
+  }
+  async remove(listId, id) {
+    if (listId === LIKED) return this.like(id, false);
+    const r = await this.api('DELETE', `/playlists/${listId}/items`, { items: [{ uri: id }] });
+    await this.edited(listId, id, false, null, r);
+  }
+  // Spotify는 바꾼 직후 예전 목록을 돌려줄 수 있으므로, 가지고 있는 목록을 직접 고친다
+  async edited(listId, id, on, at, r) {
+    this.lastEdit = Date.now();
+    if (r?.snapshot_id) this.snaps.set(listId, r.snapshot_id);
+    const held = (k) => this.cache.get(k)?.value.catch(() => null);
+    const tracks = await held('t:' + listId), l = (await held('lists'))?.find((x) => x.id === listId);
+    let diff = on ? 1 : -1;
+    if (tracks) {
+      const before = tracks.length, rest = tracks.filter((t) => t.id !== id);
+      if (on && this.known.has(id)) rest.splice(at ?? rest.length, 0, this.known.get(id));
+      tracks.splice(0, before, ...rest);
+      diff = rest.length - before;
+      if (on && !this.known.has(id)) this.cache.delete('t:' + listId);
+    }
+    if (l) l.count = Math.max(0, l.count + diff);
+  }
+  async createPlaylist(name) {
+    const p = await this.api('POST', '/me/playlists', { name, public: false });
+    this.lastEdit = Date.now();
+    const lists = await this.cache.get('lists')?.value.catch(() => null);
+    lists?.splice(1, 0, { id: p.id, name: p.name, cover: null, count: 0, own: true });
+    this.cache.set('t:' + p.id, { until: Date.now() + 300000, value: Promise.resolve([]) });
+    return { id: p.id, name: p.name };
+  }
+  async fill(id, ids) {
+    let count = 0;
+    try { for (; count < ids.length; count += 100) await this.api('POST', `/playlists/${id}/items`, { uris: ids.slice(count, count + 100) }); }
+    catch (e) { if (count) throw new ApiError(e.status, `!${ids.length}곡 중 ${count}곡만 담고 멈췄어요. 다시 누르면 이어서 담아요`); throw e; }
+    finally {
+      this.lastEdit = Date.now();
+      this.cache.delete('t:' + id);
+      const l = (await this.cache.get('lists')?.value.catch(() => null))?.find((x) => x.id === id);
+      if (l) l.count += Math.min(count, ids.length);
+    }
+  }
+  async createWith(name, ids) {
+    const l = await this.createPlaylist(name);
+    try { await this.fill(l.id, ids); } catch (e) {
+      if (!/곡만 담고/.test(e.message)) await this.deletePlaylist(l.id).catch(() => {}); // 빈 플레이리스트를 남기지 않는다
+      throw e;
+    }
+    return { ...l, count: ids.length };
+  }
+  // 이미 만든 플레이리스트: 이름을 맞추고 빠진 곡만 더 담는다
+  async updateWith(id, name, ids) {
+    const l = (await this.playlists()).find((x) => x.id === id);
+    if (l && l.name !== name) {
+      await this.api('PUT', `/playlists/${id}`, { name });
+      this.lastEdit = Date.now();
+      const c = (await this.cache.get('lists').value).find((x) => x.id === id); if (c) c.name = name;
+    }
+    const have = new Set((await this.playlistTracks(id, Infinity)).map((t) => t.id)), more = ids.filter((x) => !have.has(x));
+    await this.fill(id, more);
+    return { id, name, count: more.length };
+  }
+  // Spotify에서는 '내 라이브러리에서 빼기'가 삭제다
+  async deletePlaylist(id) {
+    await this.api('DELETE', `/me/library?uris=${encodeURIComponent('spotify:playlist:' + id)}`);
+    this.lastEdit = Date.now();
+    const lists = await this.cache.get('lists')?.value.catch(() => null), i = lists ? lists.findIndex((l) => l.id === id) : -1;
+    if (i >= 0) this.deleted.set(id, { i, l: lists.splice(i, 1)[0] });
+  }
+  async restorePlaylist(id) {
+    await this.api('PUT', `/me/library?uris=${encodeURIComponent('spotify:playlist:' + id)}`);
+    this.lastEdit = Date.now();
+    const lists = await this.cache.get('lists')?.value.catch(() => null), d = this.deleted.get(id);
+    if (lists && d && !lists.some((l) => l.id === id)) lists.splice(d.i, 0, d.l);
+  }
+
+  // ---- 조회 ----
+  async cached(key, ms, load) {
+    const c = this.cache.get(key);
+    if (c && Date.now() < c.until) return c.value;
+    const value = load();
+    this.cache.set(key, { until: Date.now() + ms, value });
+    value.catch(() => this.cache.delete(key));
+    return value;
+  }
+  async pages(path, max) {
+    const out = [];
+    for (let url = path; url && out.length < max;) { const d = await this.api('GET', url); out.push(...d.items); url = d.next; }
+    return out;
+  }
+  // fresh: Spotify 앱에서 바꾼 것까지 다시 확인. deep: 곡이 담겨 있는지 목록마다 확인
+  async playlists(trackId, fresh, deep) {
+    if (!this.tokens) return [];
+    if (fresh && Date.now() - (this.lastEdit || 0) > 15000) this.cache.delete('lists');
+    const lists = await this.cached('lists', 120000, async () => {
+      if (!this.user) { const me = await this.api('GET', '/me'); this.user = { id: me.id, name: me.display_name || me.id }; }
+      const [mine, liked] = await Promise.all([this.pages('/me/playlists?limit=50', 200), this.api('GET', '/me/tracks?limit=1')]);
+      for (const p of mine.filter(Boolean)) {
+        if (this.snaps.get(p.id) !== p.snapshot_id) this.cache.delete('t:' + p.id); // 다른 곳에서 바뀐 목록은 다시 읽는다
+        this.snaps.set(p.id, p.snapshot_id);
+      }
+      this.cache.delete('t:' + LIKED);
+      return [{ id: LIKED, name: '좋아요 표시한 곡', cover: 'c5', count: liked.total, liked: true, own: true },
+        ...mine.filter(Boolean).map((p) => ({ id: p.id, name: p.name, cover: image(p.images, 60), count: (p.items || p.tracks)?.total ?? 0, own: p.owner?.id === this.user.id || !!p.collaborative }))];
+    });
+    const check = new Set(deep ? lists.filter((l) => l.own && l.id !== LIKED && l.count <= MAX_TRACKS).slice(0, 15).map((l) => l.id) : []);
+    return Promise.all(lists.map(async (l) => {
+      const held = check.has(l.id) ? this.playlistTracks(l.id) : this.cache.get('t:' + l.id)?.value;
+      const has = l.id === LIKED ? (trackId === this.s.track?.id ? this.s.liked : !!deep && !!trackId && await this.isLiked(trackId).catch(() => false)) : !!held && (await held.catch(() => [])).some((t) => t.id === trackId);
+      return { ...l, has };
+    }));
+  }
+  async playlistTracks(id, max = MAX_TRACKS) {
+    const load = async () => {
+      const rows = await this.pages(id === LIKED ? '/me/tracks?limit=50' : `/playlists/${id}/items?limit=100`, max);
+      return rows.filter((r) => !r.is_local).map((r) => this.know(toTrack(r.item || r.track))).filter(Boolean);
+    };
+    return max === MAX_TRACKS ? this.cached('t:' + id, 300000, load) : load();
+  }
+  know(t) { if (t) this.known.set(t.id, t); return t; }
+  async recent() {
+    const d = await this.api('GET', '/me/player/recently-played?limit=20');
+    return [...new Map(d.items.map((i) => this.know(toTrack(i.track))).filter(Boolean).map((t) => [t.id, t])).values()].slice(0, 4);
+  }
+  async search(q) {
+    const d = await this.api('GET', '/search?' + new URLSearchParams({ q: q.slice(0, 250), type: 'track', limit: '10' }));
+    return (d.tracks?.items || []).map((t) => this.know(toTrack(t))).filter(Boolean);
+  }
+
+  // ---- 연결 ----
+  retry() { this.blockedUntil = 0; this.set({ status: 'loading' }); this.poll(); }
+  async openApp() {
+    this.open('spotify:');
+    for (let i = 0; i < 12; i++) {
+      await wait(2000);
+      const { devices } = await this.api('GET', '/me/player/devices');
+      const d = devices.find((x) => x.type === 'Computer');
+      if (!d) continue;
+      if (!d.is_active) await this.api('PUT', '/me/player', { device_ids: [d.id], play: false }).catch(() => {});
+      break;
+    }
+    this.poll(500);
+  }
+  openTrack() { const id = this.s.track?.id; this.open(/^spotify:[a-z]+:\w+$/.test(id || '') ? id : 'spotify:'); }
+}
+module.exports = { SpotifyPlayer, toTrack };

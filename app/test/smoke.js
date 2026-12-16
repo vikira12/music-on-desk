@@ -1,0 +1,316 @@
+// 실제 창을 띄워 주요 동작을 확인한다. 사용자 설정과 섞이지 않게 임시 폴더를 쓴다.
+const { app, globalShortcut } = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const layout = require('../layout');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gyeotnun-test-'));
+app.setPath('userData', path.join(tmp, 'data'));
+const shots = path.join(__dirname, 'shots');
+fs.mkdirSync(shots, { recursive: true });
+process.env.GYEOTNUN_DEMO = '1';
+const ctx = require('../main.js');
+const noticed = [];
+ctx.hooks.notify = (n) => noticed.push(n); // 테스트 중에는 실제 알림을 띄우지 않는다
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+function ok(name, cond, extra = '') { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${cond ? '' : '  ' + extra}`); }
+const js = (code) => ctx.win.webContents.executeJavaScript(code);
+const has = (sel) => js(`!!document.querySelector(${JSON.stringify(sel)})`);
+const text = (sel) => js(`document.querySelector(${JSON.stringify(sel)})?.textContent.replace(/\\u00a0/g, ' ').trim() ?? null`);
+async function at(sel) {
+  const r = await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  if (!r) throw new Error('요소 없음: ' + sel);
+  const z = ctx.win.webContents.getZoomFactor();
+  return { x: Math.round(r.x * z), y: Math.round(r.y * z) };
+}
+async function move(sel) { ctx.win.webContents.sendInputEvent({ type: 'mouseMove', ...(await at(sel)) }); await wait(60); }
+async function click(sel, after = 120) {
+  const p = await at(sel), w = ctx.win.webContents;
+  w.sendInputEvent({ type: 'mouseMove', ...p });
+  w.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...p });
+  w.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...p });
+  await wait(after);
+}
+async function shot(name) { fs.writeFileSync(path.join(shots, name + '.png'), (await ctx.win.webContents.capturePage()).toPNG()); }
+
+function layoutTests() {
+  const area = { x: 0, y: 0, width: 1536, height: 816 };
+  let bad = 0;
+  for (const z of [0.9, 1, 1.15]) for (let x = 0; x <= 1464; x += 61) for (let y = 0; y <= 744; y += 31) {
+    const r = layout.fromBox(layout.clampBox({ x, y, width: 72 * z, height: 72 * z }, area), area, z);
+    const p = layout.compute(r.anchor, r.flip, area, z);
+    const boxes = [[p.flip ? p.ox - 288 : p.ox, p.oy, 360, 72], [p.flip ? p.ox - 248 : p.ox, p.oy - p.cardUp, 320, 480],
+      [p.side === 'start' ? p.ox + 84 : p.side === 'mid' ? p.ox - 208 : p.ox - 496, p.oy + p.panTop, 196, 236], [p.side === 'start' ? p.ox + 292 : p.side === 'mid' ? p.ox + 84 : p.ox - 288, p.oy + p.panTop, 276, 236]];
+    for (const [l, t, w, h] of boxes) {
+      const inWin = l >= 0 && t >= 0 && l + w <= layout.WIN.width && t + h <= layout.WIN.height;
+      const sx = p.bounds.x + l * z, sy = p.bounds.y + t * z;
+      const inScreen = sx >= -1 && sy >= -1 && sx + w * z <= area.width + 1 && sy + h * z <= area.height + 1;
+      if (!inWin || !inScreen) { if (!bad++) console.log('  예:', { z, x, y, side: p.side, box: [l, t, w, h], inWin, inScreen }); }
+    }
+  }
+  ok('어느 위치·크기에서도 바·카드·목록이 화면 안에 들어옴', bad === 0, bad + '건');
+}
+
+async function main() {
+  layoutTests();
+  await app.whenReady();
+  const errors = [];
+  while (!ctx.win) await wait(50);
+  const win = ctx.win, p = ctx.player;
+  // 테스트 중 실제 마우스가 지나가도 영향을 받지 않게 막는다. 흉내 낸 입력은 그대로 들어간다
+  const ignore = win.setIgnoreMouseEvents.bind(win);
+  win.setIgnoreMouseEvents = () => ignore(true);
+  ignore(true);
+  win.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') errors.push(e.message); });
+  await wait(1500);
+
+  ok('항상 위에 표시', win.isAlwaysOnTop());
+  ok('포커스를 뺏지 않음', !win.isFocusable() && !win.isFocused());
+  const { keys } = await js('gyeot.init().then((d) => d.settings)');
+  console.log('      단축키:', JSON.stringify(keys));
+  ok('전역 단축키 4개 등록', ['toggle', 'next', 'prev', 'fold'].every((k) => keys[k] && globalShortcut.isRegistered('Control+Alt+' + keys[k])));
+  ok('작은 바로 시작', (await has('.bar')) && (await text('.bar .title-text')) === '밤 산책');
+  ok('글꼴 로드', await js(`document.fonts.check("14px 'Pretendard Variable'")`));
+  await shot('01-bar');
+  const w0 = await js(`document.querySelector('[data-fill]').style.width`);
+  await wait(1200);
+  ok('진행 바가 움직임', w0 !== await js(`document.querySelector('[data-fill]').style.width`));
+  await move('.bar .title'); await wait(250);
+  ok('마우스를 올리면 펼치기·닫기 표시', (await js(`document.querySelector('.hov').offsetWidth`)) >= 20);
+  await shot('02-bar-hover');
+
+  await click('[data-act="toggle"]');
+  ok('일시정지', !p.state().playing && !(await has('.bar.is-playing')));
+  await click('[data-act="toggle"]');
+  await click('.bar [data-act="like"]', 400);
+  ok('좋아요', p.state().liked && (await has('.ib.added')) && (await text('.inline-toast')) === '좋아요 추가됨');
+  await shot('03-bar-liked');
+  await click('[data-act="next"]', 700);
+  ok('다음 곡', p.state().track.title === '느린 오후' && (await text('.bar .title-text')) === '느린 오후');
+  const seek = await js(`(() => { const r = document.querySelector('.prog-line').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + 1) }; })()`);
+  for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, button: 'left', clickCount: 1, ...seek });
+  await wait(150);
+  ok('진행 바를 눌러 이동', Math.abs(p.position() / p.track.durationMs - 0.5) < 0.03, String(p.position() / p.track.durationMs));
+
+  await move('.bar .title'); await wait(250);
+  await click('[data-act="expand"]', 500);
+  ok('큰 카드로 펼침', await has('.card .main-ctrls'));
+  ok('펼침 효과 정리', !(await has('.enter-expand')));
+  await shot('04-card');
+  await click('[data-act="shuffle"]'); ok('셔플', p.state().shuffle); await click('[data-act="shuffle"]');
+  await click('[data-act="repeat"]'); ok('한 곡 반복', p.state().repeat === 'one'); await click('[data-act="repeat"]');
+  await click('[data-slide="volume"]'); ok('음량', Math.abs(p.state().volume - 50) <= 2, String(p.state().volume));
+  await click('[data-act="mute"]'); ok('음소거', p.state().muted); await click('[data-act="mute"]');
+
+  await click('[data-to="lists"]', 500);
+  ok('플레이리스트 5개', (await js(`document.querySelectorAll('[data-act="list-open"]').length`)) === 5);
+  await shot('05-lists');
+  await click('[data-id="summer"]', 500);
+  ok('곡 목록', (await text('h2')) === '2026 여름' && (await js(`document.querySelectorAll('[role="button"].row').length`)) === 5);
+  await click('[role="button"][data-i="3"] .meta', 300);
+  ok('곡 눌러 재생', p.track.title.startsWith('우리가 처음') && (await has('.row.is-current')));
+  await shot('06-tracks');
+  await click('[data-act="to-lists"]', 400); await click('[data-act="back"]', 500);
+  ok('긴 곡명은 스크롤 준비', await has('.title-text.can-scroll'));
+  await shot('07-card-long');
+
+  await click('[data-act="add-current"]', 500);
+  ok('담기 화면에서 입력 가능', win.isFocusable() && (await js(`document.activeElement.dataset.input`)) === 'filter');
+  ok('이미 담긴 곡 표시', await has('[data-id="summer"][data-has="1"]'));
+  await shot('08-add');
+  await click('[data-act="add-pick"][data-id="rain"]', 500);
+  ok('담기', p.list('rain').tracks.some((t) => t.id === p.track.id) && (await text('.toast span')) === '‘비 오는 날’에 담았어요');
+  ok('입력이 끝나면 포커스 해제', !win.isFocusable());
+  await shot('09-card-added');
+  await click('[data-act="undo"]', 300);
+  ok('담기 취소', !p.list('rain').tracks.some((t) => t.id === p.track.id));
+
+  await click('[data-to="search"]', 500);
+  await win.webContents.insertText('여름'); await wait(900);
+  ok('검색 결과', (await text('.sec-label')) === '곡 · 결과 5개' || (await js(`document.querySelectorAll('.p-body .row').length`)) >= 3, await text('.sec-label'));
+  await shot('10-search');
+  await click('[data-act="song-play"]', 300);
+  ok('검색에서 재생', p.track.title.includes('여름'));
+  await click('[data-act="back"]', 400);
+
+  await click('[data-to="settings"]', 500);
+  ok('최근 검색 저장', ctx.settings.recentSearches[0] === '여름');
+  await shot('11-settings');
+  for (const [skin, mode] of [['glass', 'dark'], ['mono', 'light'], ['vinyl', 'light']]) {
+    await click(`[data-val="${skin}"]`); await click(`[data-val="${mode}"]`, 700);
+    ok(`스킨 ${skin}/${mode}`, await has(`.skin-${skin}.mode-${mode}`));
+    await click('[data-act="back"]', 900); await shot(`12-card-${skin}-${mode}`); await click('[data-to="settings"]', 400);
+  }
+  await click('[data-val="l"]', 400);
+  ok('크기 크게', Math.abs(win.webContents.getZoomFactor() - 1.15) < 0.01 && Math.abs(win.getBounds().width - layout.WIN.width * 1.15) < 3);
+  await click('[data-val="m"]', 400);
+  await click('[data-slide="alpha"]'); ok('투명도', Math.abs(ctx.settings.alpha - 70) <= 2, String(ctx.settings.alpha));
+  await click('[data-act="on-top"]'); ok('항상 위 끄기', !win.isAlwaysOnTop()); await click('[data-act="on-top"]');
+  await click('[data-val="dark"]'); await click('[data-act="back"]', 400);
+  await shot('13-card-alpha70');
+
+  // ---- 멜론에서 가져오기 ----
+  const row = (n, t, a) => `<tr><td>${n}</td><td><a href="javascript:melon.link.goSongDetail('1');" title="${t} 곡정보">곡정보</a></td><td><div class="rank01"><a href="javascript:melon.play.playSong('1',1);" title="${t} 재생">${t.replace(/ /g, '&nbsp;')}</a></div><div class="rank02">${a.map((x) => `<a href="javascript:melon.link.goArtistDetail('1');" title="${x} - 페이지 이동">${x}</a>`).join(' , ')}<span class="checkEllipsis">${a.map((x) => `<a href="javascript:melon.link.goArtistDetail('1');">${x}</a>`).join(' , ')}</span></div></td><td><a href="javascript:melon.link.goAlbumDetail('1');" title="앨범 - 페이지 이동">앨범</a></td></tr>`;
+  const paste = (html, text = 'a\nb', sel = 'body') => js(`(() => { const d = new DataTransfer(); d.setData('text/html', ${JSON.stringify(html)}); d.setData('text/plain', ${JSON.stringify(text)}); document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })()`);
+  await click('[data-to="lists"]', 400); await click('[data-to="imports"]', 400);
+  ok('가져오기 화면에서 Ctrl+V를 받을 수 있음', win.isFocusable());
+  await shot('20-imports');
+  await paste('<p>상관없는 내용</p>', '그냥 글'); await wait(150);
+  ok('곡이 없는 내용은 안내만', (await text('.toast span')) === '곡 목록을 찾지 못했어요' && !ctx.settings.drafts.length);
+  await paste('<table>' + row(1, 'Glass Hours', ['Nora Vale']) + row(2, '비의 노래', ['윤슬', '바다새']) + row(3, '여름 안에서', ['바다새']) + row(4, '&lt;img src=x onerror=alert(1)&gt;', ['없는 가수']) + '</table>'); await wait(400);
+  const d0 = () => ctx.settings.drafts[0];
+  ok('멜론 표에서 곡명·가수 읽기', d0().songs[0].title === 'Glass Hours' && d0().songs[1].artist === '윤슬, 바다새', JSON.stringify(d0()));
+  await paste('', '1\n\nNight Bus\nNora Vale\n앨범\n좋아요 10\n2\n\nGlass Hours\nNora Vale\n앨범\n좋아요 3', '[data-input="draft-name"]'); await wait(200);
+  ok('이어 붙이기와 중복 제거', d0().songs.filter((x) => x.title === 'Glass Hours').length === 1 && d0().songs.at(-1).title === 'Night Bus', JSON.stringify(d0()));
+  await shot('21-draft');
+  const total = d0().songs.length;
+  await click('[data-act="match"]', 600 + total * 900);
+  ok('찾기 완료', !(await has('[data-act="match-stop"]')) && (await has('[data-act="draft-make"]')));
+  const before = await text('[data-act="draft-make"]');
+  await shot('22-draft-matched');
+  await click('[data-act="fix"] .warn', 300);
+  ok('고르기 펼침', await has('.fix'));
+  await js(`(() => { const i = document.querySelector('[data-input="fix"]'); i.focus(); i.select(); })()`);
+  await win.webContents.insertText('umbrella');
+  for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode: 'Return' });
+  await wait(600);
+  await shot('23-draft-fix');
+  await click('[data-act="fix-pick"]', 300);
+  ok('직접 고르면 곡 수가 늘어남', parseInt(await text('[data-act="draft-make"]')) === parseInt(before) + 1, before + ' → ' + await text('[data-act="draft-make"]'));
+  const want = parseInt(await text('[data-act="draft-make"]'));
+  await click('[data-act="draft-make"]', 800);
+  ok('플레이리스트로 만들기', p.lists.some((l) => l.name === '멜론 플레이리스트 1' && l.tracks.length === want) && (await text('h2')) === '멜론 플레이리스트 1');
+  await click('[data-act="to-lists"]', 300); await click('[data-act="back"]', 400);
+
+  // ---- 목록에서 곡 빼기·추가, 플레이리스트 삭제 ----
+  await click('[data-to="lists"]', 400); await click('[data-act="list-open"][data-id="rain"]', 500);
+  const rain = () => p.list('rain').tracks.map((t) => t.id), r0 = rain();
+  await click('[data-act="track-remove"][data-i="1"]', 400);
+  ok('목록에서 곡 빼기', rain().length === r0.length - 1 && !rain().includes(r0[1]));
+  await shot('27-track-removed');
+  await click('[data-act="undo"]', 400); ok('뺀 곡을 원래 자리로 되돌리기', rain().join() === r0.join());
+  await click('[data-act="track-add"]', 400);
+  const other = [...p.tracks.values()].find((t) => !r0.includes(t.id));
+  await win.webContents.insertText(other.title); await wait(900);
+  await click(`[data-act="into-add"][data-id="${other.id}"]`, 400); ok('목록 안에서 바로 곡 추가', rain().includes(other.id));
+  await shot('28-into');
+  await click(`[data-act="into-remove"][data-id="${other.id}"]`, 400); ok('방금 담은 곡 다시 빼기', !rain().includes(other.id));
+  await click('[data-act="back"]', 400); ok('추가 화면에서 목록으로 돌아옴', await has('[data-act="track-add"]'));
+  await click('[data-act="to-lists"]', 400);
+  const made = p.lists.find((l) => l.name === '멜론 플레이리스트 1').id, n0 = p.lists.length;
+  await click(`[data-act="list-ask"][data-id="${made}"]`, 300); ok('삭제 전에 한 번 물어봄', p.lists.length === n0 && (await has('[data-act="list-del"]')));
+  await shot('29-list-delete');
+  await click('[data-act="list-del"]', 500); ok('플레이리스트 삭제', p.lists.length === n0 - 1 && !(await has(`[data-id="${made}"]`)));
+  await click('[data-act="undo"]', 500); ok('삭제 되돌리기', p.lists.length === n0 && (await has(`[data-id="${made}"]`)));
+  ok('좋아요 목록은 삭제 버튼 없음', !(await has('[data-act="list-ask"][data-id="liked"]')));
+  // 이름을 바꿔 다시 만들어도 하나만 있어야 한다
+  await click('[data-to="imports"]', 400); await click('[data-act="draft-open"]', 400);
+  await js(`(() => { const i = document.querySelector('[data-input="draft-name"]'); i.value = '새 이름'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await click('[data-act="match"]', 600 + total * 900); await click('[data-act="draft-make"]', 800);
+  ok('이름을 바꿔 다시 만들어도 플레이리스트가 늘지 않음', p.lists.length === n0 && p.list(made).name === '새 이름', JSON.stringify(p.lists.map((l) => l.name)));
+  await click('[data-act="to-lists"]', 300); await click('[data-act="back"]', 400);
+
+  // ---- 구독 ----
+  await click('[data-to="settings"]', 400); await click('[data-to="subs"]', 400);
+  await click('[data-act="sub-new"]', 400);
+  await click('[data-act="sub-save"]', 200); ok('빈 구독은 저장 안 됨', (await has('.p-body .warn')) && !ctx.settings.subs.length);
+  const plan = (n, l) => `[data-act="sub-plan"][data-i="${require('../renderer/subs').PRICES.findIndex((x) => x.name === n && x.plan === l)}"]`;
+  await click(plan('멜론', '모바일'), 200);
+  await shot('24-sub-form');
+  await click('[data-act="sub-save"]', 500);
+  ok('구독 저장', ctx.settings.subs[0]?.name === '멜론 모바일' && ctx.settings.subs[0].price === 7590 && (await text('.sec-label')).includes('7,590원'), JSON.stringify(ctx.settings.subs));
+  await click('[data-act="sub-new"]', 400);
+  await click(plan('Spotify', '개인')); await click('[data-act="sub-trial"]');
+  await js(`(() => { const i = document.querySelector('[data-input="f-date"]'); i.value = Subs.ymd(new Date(Date.now() + 2 * 86400000)); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await click('[data-act="sub-save"]', 500);
+  ok('무료 종료 알림 1회', noticed.length === 1 && noticed[0].title.includes('무료 체험이 2일 뒤'), JSON.stringify(noticed));
+  ok('절약 금액은 실제로 내는 요금 기준', (await text('.save')) === '2,690원 절약', await text('.save'));
+  ctx.checkSubs(); ok('같은 알림은 반복하지 않음', noticed.length === 1);
+  await wait(2200); await shot('25-subs');
+  await click('[data-act="to-settings"]', 400); await shot('26-settings'); await click('[data-act="back"]', 400);
+
+  await click('[data-act="collapse"]', 400); ok('작은 바로 접기', await has('.bar'));
+  await click('[data-act="cover"]', 600); ok('초소형으로 접기', await has('.mini.tile'));
+  ok('초소형 배경이 바와 같음', !(await js(`getComputedStyle(document.querySelector('.mini.tile')).backgroundColor`)).startsWith('rgba(245'));
+  await move('[data-mini]'); await wait(700);
+  ok('마우스를 올리면 목록 두 개', (await js(`document.querySelectorAll('.mini-pan').length`)) === 2);
+  await shot('14-mini-panels');
+  await click('[data-act="pan-list"][data-id="drive"]', 400);
+  await click('[data-act="pan-song"][data-i="0"]', 400);
+  ok('목록에서 바로 재생', p.track.title === 'Summer Static');
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
+  ok('벗어나면 목록 닫힘', !(await has('.mini-pan')));
+  await click('[data-mini]', 800); ok('초소형 눌러 펼치기', await has('.bar'));
+
+  // 끌어서 옮기기: 실제 마우스 대신 커서 위치를 흉내 낸다
+  const { screen } = require('electron'), real = screen.getCursorScreenPoint;
+  let cur = { x: 700, y: 400 };
+  screen.getCursorScreenPoint = () => cur;
+  const wa = screen.getPrimaryDisplay().workArea;
+  async function drag(sel, dx, dy) {
+    const q = await at(sel), w = win.webContents, ev = (type, o) => w.sendInputEvent({ type, button: 'left', clickCount: 1, ...q, ...o });
+    ev('mouseMove'); ev('mouseDown'); await wait(30);
+    ev('mouseMove', { x: q.x + 10, modifiers: ['leftButtonDown'], globalX: q.x + 10, globalY: q.y }); await wait(60);
+    cur = { x: cur.x + dx, y: cur.y + dy }; await wait(80);
+    ev('mouseUp', { x: q.x + 10 }); await wait(250);
+  }
+  const a0 = { ...ctx.place.anchor };
+  await drag('.bar .meta', -200, -150);
+  const a1 = ctx.place.anchor;
+  ok('바를 끌어 옮김', Math.abs((a1.y - a0.y) + 150) <= 2 && (await has('.bar')), JSON.stringify([a0, a1]));
+  await drag('.bar .art', -5000, -5000);
+  ok('커버를 끌어도 접히지 않고 왼쪽 위 끝에서 멈춤', (await has('.bar')) && ctx.place.anchor.x === wa.x && ctx.place.anchor.y === wa.y, JSON.stringify(ctx.place.anchor));
+  const corners = [['left-top', 0, 0], ['right-top', 5000, 0], ['right-bottom', 0, 5000], ['left-bottom', -5000, 0]];
+  await click('[data-act="cover"]', 700);
+  for (const [name, dx, dy] of corners) {
+    if (dx || dy) await drag('[data-mini]', dx, dy);
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 }); await wait(500);
+    await move('[data-mini]'); await wait(700);
+    const out = await js(`[...document.querySelectorAll('.mini-pan')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom]; })`);
+    const b = win.getBounds();
+    ok('모서리에서 목록이 화면 안에: ' + name, out.length === 2 && out.every(([l, t, r, d]) => b.x + l >= wa.x - 1 && b.y + t >= wa.y - 1 && b.x + r <= wa.x + wa.width + 1 && b.y + d <= wa.y + wa.height + 1), JSON.stringify([b, out]));
+    await shot('16-corner-' + name);
+  }
+  let misses = 0;
+  for (let i = 0; i < 8; i++) {
+    await click('[data-mini]', 750); await click('[data-act="cover"]', 500);
+    await move('[data-mini]'); await wait(600);
+    if (!(await has('.mini-pan'))) misses++;
+  }
+  ok('접고 바로 올려도 목록이 열림 (8회)', misses === 0, misses + '회 안 열림');
+  await drag('[data-mini]', 5000, 5000);
+  await click('[data-mini]', 800);
+  ok('오른쪽 끝에서는 왼쪽으로 펼침', await has('.bar.flip')); await shot('17-bar-flip');
+  // 바 안의 요소끼리 겹치거나 밖으로 나가지 않는지, 스킨 × 방향 × 긴 곡명으로 확인
+  const overlaps = `(() => { const b = document.querySelector('.bar'), B = b.getBoundingClientRect(), bad = [];
+    const box = (s) => b.querySelector(s).getBoundingClientRect();
+    const hit = (p, q) => p.left < q.right - 1 && q.left < p.right - 1;
+    for (const s of ['.title', '.sub']) for (const o of ['.ctrls', '.art .cover']) if (hit(box(s), box(o))) bad.push(s + '×' + o);
+    if (box('.art .cover').right > B.right - 11 || box('.art .cover').left < B.left + 11) bad.push('커버가 가장자리에 붙음');
+    return bad.join(', '); })()`;
+  for (const edge of [5000, -5000]) {
+    await drag('.bar .meta', edge, 0);
+    for (const skin of ['vinyl', 'glass', 'mono']) for (const [list, i] of [['summer', 3], ['drive', 0]]) {
+      await js(`gyeot.ui('set', 'skin', '${skin}')`); p.playList(list, i); await move('.bar .play'); await wait(900);
+      const bad = await js(overlaps);
+      ok(`바 겹침 없음: ${edge > 0 ? '오른쪽 끝' : '왼쪽 끝'} ${skin} ${list}`, !bad, bad);
+      if (skin !== 'mono') await shot(`18-${edge > 0 ? 'flip' : 'normal'}-${skin}-${list}`);
+    }
+  }
+  await js(`gyeot.ui('set', 'skin', 'vinyl')`);
+  screen.getCursorScreenPoint = real;
+
+  for (const s of ['loading', 'login', 'nodevice', 'offline', 'error']) { p.simulate(s); await wait(250); await shot('15-bar-' + s); }
+  ok('오류 상태 화면', (await text('.bar .title-text')) === 'Spotify 응답 없음');
+  await click('[data-act="action"]', 300); ok('다시 시도', (await has('.bar .ctrls')) && p.state().status === 'ready');
+
+  await js(`document.querySelector('[data-act="close"]').click()`); await wait(200);
+  ok('닫으면 숨김', !win.isVisible());
+  ok('콘솔 오류 없음', errors.length === 0, errors.join(' | '));
+  console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');
+}
+main().catch((e) => { failed++; console.error('중단:', e); }).finally(() => { app.exit(failed ? 1 : 0); });
+setTimeout(() => { console.error('시간 초과'); app.exit(2); }, 240000);

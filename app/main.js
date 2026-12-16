@@ -1,0 +1,257 @@
+const { app, BrowserWindow, Menu, Notification, Tray, clipboard, globalShortcut, ipcMain, nativeImage, nativeTheme, powerMonitor, safeStorage, screen, shell } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const layout = require('./layout');
+const { MockPlayer } = require('./player/mock');
+const { SpotifyPlayer } = require('./player/spotify');
+const { pick } = require('./colors');
+const { matchSong } = require('./match');
+const Subs = require('./renderer/subs');
+
+const APP_ID = 'personal.gyeotnun';
+const NAME = 'music on desk', OLD_NAME = '곁눈', OLD_LOGIN = 'Gyeotnun';
+// 이름을 바꾸기 전의 로그인·설정을 그대로 쓰려고 저장 폴더는 옛 이름을 유지한다
+if (path.basename(app.getPath('userData')) === NAME) app.setPath('userData', path.join(app.getPath('appData'), OLD_NAME));
+
+const SCALES = { s: 0.9, m: 1, l: 1.15 };
+const DEFAULTS = { skin: 'vinyl', mode: 'dark', shape: 'tile', size: 'm', alpha: 100, onTop: true, view: 'bar', anchor: null, flip: false, recentSearches: [], drafts: [], subs: [], notified: {} };
+const VALID = {
+  skin: (v) => ['vinyl', 'glass', 'mono'].includes(v), mode: (v) => ['system', 'light', 'dark'].includes(v),
+  shape: (v) => ['tile', 'lp'].includes(v), size: (v) => v in SCALES, alpha: (v) => v >= 40 && v <= 100,
+  onTop: (v) => typeof v === 'boolean', view: (v) => ['mini', 'bar'].includes(v),
+  recentSearches: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
+  drafts: (v) => Array.isArray(v) && v.every((d) => typeof d.name === 'string' && Array.isArray(d.songs)),
+  subs: (v) => Array.isArray(v) && v.every((s) => typeof s.name === 'string' && Number.isInteger(s.price) && s.price >= 0 && Subs.isDate(s.date))
+};
+
+let win, tray, player, settings, place, drag, saveTimer, keys = {};
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+
+function loadSettings() {
+  try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { return { ...DEFAULTS }; }
+}
+function writeSettings() { clearTimeout(saveTimer); fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); }
+function saveSettings() { clearTimeout(saveTimer); saveTimer = setTimeout(writeSettings, 300); }
+
+const scale = () => SCALES[settings.size] || 1;
+const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
+const isDark = () => (settings.mode === 'system' ? nativeTheme.shouldUseDarkColors : settings.mode === 'dark');
+const uiSettings = () => ({ ...settings, dark: isDark(), version: require('./package.json').version, keys, autoStart: autoStarts() });
+
+// ---------- 플레이어 ----------
+// 로그인 정보는 Windows 계정으로 암호화해 저장한다
+const tokenFile = () => path.join(app.getPath('userData'), 'spotify.bin');
+const store = {
+  load() { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(tokenFile()))); } catch { return null; } },
+  save(t) { if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(tokenFile(), safeStorage.encryptString(JSON.stringify(t))); },
+  clear() { fs.rmSync(tokenFile(), { force: true }); }
+};
+async function coverColors(url) {
+  if (!/^https:\/\//.test(url || '')) return null;
+  const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  const img = nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer()));
+  return img.isEmpty() ? null : pick(img.resize({ width: 48, height: 48 }).toBitmap());
+}
+function createPlayer() {
+  let clientId = '';
+  try { clientId = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8').replace(/^\uFEFF/, '')).spotifyClientId; } catch (e) { console.error('config.json이 없거나 잘못됐어요. 가짜 곡으로 시작합니다.', e.message); }
+  if (process.env.GYEOTNUN_DEMO || !clientId) return new MockPlayer();
+  return new SpotifyPlayer({ clientId, store, colors: coverColors, open: (url) => { if (/^(https:\/\/accounts\.spotify\.com\/|spotify:)/.test(url)) shell.openExternal(url); } });
+}
+const key = (cmd) => () => Promise.resolve(player[cmd]()).catch((e) => console.error(cmd, e.message)); // 단축키
+
+// ---------- 바로가기 · 자동 시작 ----------
+const loginItem = () => ({ path: process.execPath, args: [__dirname], name: NAME });
+// openAtLogin은 name을 지정한 항목을 찾지 못하므로 목록에서 직접 확인한다
+const loginEntry = (name) => (app.getLoginItemSettings(loginItem()).launchItems || []).find((i) => i.name === name);
+const autoStarts = () => !!loginEntry(NAME)?.enabled;
+const setAutoStart = (on) => app.setLoginItemSettings({ ...loginItem(), openAtLogin: on });
+// 시작 메뉴 바로가기의 appUserModelId가 있어야 Windows 알림이 앱 이름으로 뜬다
+function install() {
+  const link = { target: process.execPath, args: `"${__dirname}"`, cwd: __dirname, icon: path.join(__dirname, 'assets', 'app.ico'), iconIndex: 0, description: 'music on desk 음악 플레이어', appUserModelId: APP_ID };
+  const dirs = [app.getPath('desktop'), path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')];
+  const done = dirs.every((d) => shell.writeShortcutLink(path.join(d, NAME + '.lnk'), link));
+  // 이미 정해 둔 자동 시작 여부는 지키고, 옛 이름의 항목은 정리한다
+  const prev = loginEntry(NAME) || loginEntry(OLD_LOGIN), on = prev ? prev.enabled : true;
+  setAutoStart(on);
+  app.setLoginItemSettings({ ...loginItem(), name: OLD_LOGIN, openAtLogin: false });
+  if (done) for (const d of dirs) fs.rmSync(path.join(d, OLD_NAME + '.lnk'), { force: true });
+  return done && autoStarts() === on;
+}
+
+// ---------- 구독 알림 ----------
+const hooks = {
+  notify({ title, body }) {
+    const n = new Notification({ title, body, icon: path.join(__dirname, 'assets', 'app.ico') });
+    n.on('click', () => { showWindow(); send('open', 'subs'); });
+    n.show();
+  }
+};
+function checkSubs(now = new Date()) {
+  const today = Subs.ymd(now);
+  settings.subs = settings.subs.map((s) => Subs.advance(s, today));
+  const kept = {};
+  for (const s of settings.subs) {
+    const r = Subs.reminder(s, today, settings.notified[s.id]);
+    if (r) hooks.notify(r);
+    if (r || settings.notified[s.id]) kept[s.id] = r ? r.key : settings.notified[s.id];
+  }
+  settings.notified = kept;
+  saveSettings();
+  send('settings', uiSettings());
+}
+
+// ---------- 창 위치 ----------
+function relayout() {
+  const a = settings.anchor;
+  const area = screen.getDisplayNearestPoint({ x: Math.round(a.x + 36), y: Math.round(a.y + 36) }).workArea;
+  place = layout.compute(a, settings.flip, area, scale());
+  settings.anchor = place.anchor;
+  win.setBounds(place.bounds);
+  send('layout', place);
+  saveSettings();
+}
+function dropAt(box) {
+  const area = screen.getDisplayMatching(roundRect(box)).workArea;
+  Object.assign(settings, layout.fromBox(layout.clampBox(box, area), area, scale()));
+  relayout();
+}
+const roundRect = (r) => ({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) });
+
+function startDrag(rect) {
+  stopDrag(false);
+  const b = win.getBounds(), z = scale(), from = screen.getCursorScreenPoint();
+  const off = { x: rect.x * z, y: rect.y * z };
+  const box0 = { x: b.x + off.x, y: b.y + off.y, width: rect.width * z, height: rect.height * z };
+  drag = { box: box0 };
+  drag.timer = setInterval(() => {
+    const c = screen.getCursorScreenPoint();
+    const area = screen.getDisplayNearestPoint(c).workArea;
+    drag.box = layout.clampBox({ ...box0, x: box0.x + c.x - from.x, y: box0.y + c.y - from.y }, area);
+    win.setBounds({ ...place.bounds, x: Math.round(drag.box.x - off.x), y: Math.round(drag.box.y - off.y) });
+  }, 8);
+}
+function stopDrag(apply = true) {
+  if (!drag) return;
+  clearInterval(drag.timer);
+  const { box } = drag;
+  drag = null;
+  if (apply) dropAt(box);
+}
+
+// ---------- 창 ----------
+function createWindow() {
+  if (!settings.anchor) {
+    const a = screen.getPrimaryDisplay().workArea;
+    Object.assign(settings, layout.fromBox({ x: a.x + a.width - 360 - 24, y: a.y + a.height - 72 - 24, width: 360, height: 72 }, a, 1));
+  }
+  win = new BrowserWindow({
+    ...layout.WIN, show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    hasShadow: false, skipTaskbar: true, focusable: false, alwaysOnTop: settings.onTop, title: NAME,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(scale()));
+  win.setIgnoreMouseEvents(true, { forward: true });
+  applyOnTop();
+  relayout();
+  win.once('ready-to-show', () => win.showInactive());
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+function applyOnTop() { win.setAlwaysOnTop(settings.onTop, 'screen-saver'); }
+function showWindow() { player.visible = true; player.poll?.(); win.showInactive(); win.moveTop(); send('visible', true); }
+function hideWindow() { player.visible = false; win.hide(); send('visible', false); }
+function toggleWindow() { win.isVisible() ? hideWindow() : showWindow(); }
+
+// 평소에는 눌러도 작업 중인 창의 포커스를 뺏지 않고, 글자를 입력할 때만 포커스를 받는다
+function setTyping(on) {
+  win.setFocusable(on);
+  win.setSkipTaskbar(true);
+  if (on) win.focus(); else win.blur();
+}
+
+function buildTray() {
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png')));
+  tray.setToolTip(NAME);
+  tray.on('click', toggleWindow);
+  const items = [
+    { label: '보이기 / 숨기기', click: toggleWindow },
+    { label: '화면 오른쪽 아래로 되돌리기', click: () => { settings.anchor = null; resetPosition(); } }
+  ];
+  if (player.demo) {
+    const states = [['ready', '재생'], ['loading', '불러오는 중'], ['login', '로그인 전'], ['nodevice', '기기 없음'], ['offline', '인터넷 끊김'], ['error', '오류']];
+    items.push({ type: 'separator' }, { label: '상태 미리보기 (가짜 데이터)', submenu: states.map(([s, label]) => ({ label, click: () => player.simulate(s) })) });
+  }
+  items.push({ type: 'separator' }, { label: `${NAME} 종료`, click: () => app.quit() });
+  tray.setContextMenu(Menu.buildFromTemplate(items));
+}
+function resetPosition() {
+  const a = screen.getPrimaryDisplay().workArea, z = scale();
+  dropAt({ x: a.x + a.width - (360 + 24) * z, y: a.y + a.height - (72 + 24) * z, width: 360 * z, height: 72 * z });
+  showWindow();
+}
+
+function registerShortcuts() {
+  // 다른 앱이 이미 쓰는 키면 다음 후보를 쓰고, 실제로 등록된 키를 설정 화면에 보여준다
+  const map = {
+    toggle: [['Space', 'P', 'F9'], key('toggle')], next: [['Right', 'F11'], key('next')],
+    prev: [['Left', 'F10'], key('prev')], fold: [['M', 'F12'], () => send('fold')]
+  };
+  for (const [name, [cands, fn]] of Object.entries(map)) keys[name] = cands.find((k) => globalShortcut.register('Control+Alt+' + k, fn)) || null;
+}
+
+function registerIpc() {
+  const fromUs = (e) => e.sender === win.webContents;
+  ipcMain.handle('init', (e) => fromUs(e) && ({ settings: uiSettings(), layout: place, state: player.state() }));
+  ipcMain.handle('player', async (e, cmd, args) => {
+    if (!fromUs(e) || !MockPlayer.COMMANDS.includes(cmd)) throw new Error('알 수 없는 명령: ' + cmd);
+    return player[cmd](...args);
+  });
+  ipcMain.handle('match', (e, song) => fromUs(e) && matchSong((q) => player.search(q), { title: String(song.title), artist: String(song.artist) }));
+  ipcMain.handle('clipboard', (e) => fromUs(e) && ({ html: clipboard.readHTML(), text: clipboard.readText() })); // '붙여넣기' 버튼을 눌렀을 때만
+  ipcMain.on('ui', (e, cmd, a, b) => {
+    if (!fromUs(e)) return;
+    if (cmd === 'through') win.setIgnoreMouseEvents(!!a, { forward: true });
+    else if (cmd === 'drag-start') startDrag(a);
+    else if (cmd === 'drag-end') stopDrag();
+    else if (cmd === 'typing') setTyping(!!a);
+    else if (cmd === 'hide') hideWindow();
+    else if (cmd === 'auto-start') { setAutoStart(!!a); send('settings', uiSettings()); }
+    else if (cmd === 'set' && VALID[a]?.(b)) {
+      settings[a] = b;
+      saveSettings();
+      if (a === 'size') { win.webContents.setZoomFactor(scale()); relayout(); }
+      if (a === 'onTop') applyOnTop();
+      if (a === 'subs') checkSubs(); else send('settings', uiSettings());
+    }
+  });
+}
+
+app.setAppUserModelId(APP_ID);
+if (process.argv.includes('--install')) {
+  app.whenReady().then(() => { const done = install(); console.log(done ? '바로가기와 자동 시작을 설정했어요.' : '바로가기나 자동 시작 설정에 실패했어요.'); app.exit(done ? 0 : 1); });
+} else if (!app.requestSingleInstanceLock() || process.argv.includes('--quit')) app.quit(); // --quit은 켜져 있는 앱을 끈다
+else {
+  app.on('second-instance', (_e, argv) => (argv.includes('--quit') ? app.quit() : win && showWindow()));
+  app.whenReady().then(() => {
+    settings = loadSettings();
+    player = createPlayer();
+    player.on('state', (s) => send('state', s));
+    player.start?.();
+    registerShortcuts();
+    registerIpc();
+    createWindow();
+    buildTray();
+    win.webContents.once('did-finish-load', () => setTimeout(checkSubs, 3000));
+    setInterval(checkSubs, 3600000);
+    powerMonitor.on('resume', () => checkSubs());
+    nativeTheme.on('updated', () => send('settings', uiSettings()));
+    for (const ev of ['display-removed', 'display-metrics-changed']) screen.on(ev, () => !drag && relayout());
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', () => { if (settings) writeSettings(); });
+  app.on('will-quit', () => globalShortcut.unregisterAll());
+}
+
+module.exports = { hooks, checkSubs, get win() { return win; }, get player() { return player; }, get settings() { return settings; }, get place() { return place; } };

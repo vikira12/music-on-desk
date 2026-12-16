@@ -1,0 +1,6 @@
+node_modules/
+# 기기마다 자기 Client ID를 넣는 파일
+app/config.json
+app/test/shots/
+*Zone.Identifier
+*.log

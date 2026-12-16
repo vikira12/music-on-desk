@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>곁눈 — 화면과 상태 전체</title>
+<link rel="stylesheet" href="player.css">
+<style>
+  body { margin: 0; padding: 40px 48px 80px; font-family: 'Pretendard Variable', Pretendard, system-ui, sans-serif; word-break: keep-all; background: #26272B; color: #F1EFEC; }
+  body.light { background: #E7E5E1; color: #1C1B19; }
+  h1 { margin: 0; font-size: 30px; font-weight: 750; }
+  h2 { margin: 48px 0 16px; font-size: 20px; font-weight: 720; }
+  .lead { margin: 8px 0 0; font-size: 14px; line-height: 1.6; opacity: .8; max-width: 980px; }
+  .bar-tools { position: sticky; top: 0; z-index: 20; display: flex; gap: 16px; align-items: center; margin: 20px -48px 0; padding: 12px 48px; background: inherit; border-bottom: 1px solid rgba(128,128,128,.25); font-size: 13px; }
+  .bar-tools select { font: inherit; padding: 4px 8px; border-radius: 6px; }
+  .grid { display: grid; gap: 28px 40px; }
+  .g2 { grid-template-columns: repeat(auto-fill, 360px); }
+  .g4 { grid-template-columns: repeat(auto-fill, 320px); }
+  .g6 { grid-template-columns: 140px repeat(5, 120px); align-items: center; gap: 18px 24px; }
+  .lbl { margin: 0 0 4px; font-size: 13px; font-weight: 680; }
+  .sub2 { margin: 0 0 10px; font-size: 12px; line-height: 1.45; opacity: .72; min-height: 17px; }
+  .desks { display: grid; grid-template-columns: repeat(3, 360px); gap: 18px 24px; padding: 24px; }
+</style>
+</head>
+<body>
+  <h1>곁눈 — 화면과 상태 전체</h1>
+  <p class="lead">player.css와 components.js만으로 그린 화면입니다. 마우스를 올리면 실제 hover 효과가 보입니다. 위에서 스타일과 테마를 바꿀 수 있어요. 직접 조작해 보려면 <a href="index.html" style="color:inherit">index.html</a>을 여세요.</p>
+  <div class="bar-tools">
+    <label>스타일 <select id="skin"><option value="vinyl">A안 LP</option><option value="glass">B안 글래스</option><option value="mono">C안 미니멀</option></select></label>
+    <label>테마 <select id="mode"><option value="dark">다크</option><option value="light">라이트</option></select></label>
+  </div>
+  <main id="out"></main>
+  <script src="components.js"></script>
+  <script>
+  (function () {
+    const G = window.Gyeotnun, out = document.getElementById('out');
+    const item = (label, sub, html) => `<div><p class="lbl">${label}</p><p class="sub2">${sub || ''}</p>${html}</div>`;
+    function draw() {
+      const skin = document.getElementById('skin').value, mode = document.getElementById('mode').value;
+      document.body.classList.toggle('light', mode === 'light');
+      const o = { skin, mode };
+      const minis = ['tile', 'lp'].map((shape) => `<div><p class="lbl">${shape === 'tile' ? '커버 타일' : 'LP 레코드'}</p><p class="sub2">${shape === 'tile' ? '72×72' : '지름 64'}</p></div>` +
+        ['playing', 'paused', 'login', 'nodevice', 'offline'].map((s) => `<div>${G.mini({ ...o, shape, state: s })}</div>`).join('')).join('');
+      const bars = [
+        ['재생 중', '', {}], ['일시정지', '', { state: 'paused' }], ['마우스 올림', '펼치기·닫기, 진행 바 4px', { hover: true }],
+        ['진행 바 위 마우스', '시간 미리보기', { hover: true, scrub: 64 }], ['불러오는 중', '', { state: 'loading' }],
+        ['Spotify 로그인 전', '', { state: 'login' }], ['재생 중인 기기 없음', '', { state: 'nodevice' }], ['인터넷 끊김', '', { state: 'offline' }], ['오류', '', { state: 'error' }],
+        ['좋아요 후', '파티클은 처음 그릴 때 한 번', { liked: true }], ['좋아요 직후 알림', '', { liked: true, toast: 'liked' }], ['담기 완료 알림', '', { toast: 'added' }],
+        ['긴 곡명 · 19세 이상', '', { track: 'long' }], ['긴 곡명 · 마우스 올림', '왕복 스크롤', { track: 'long', hover: true, scrolled: true }],
+        ['곡이 바뀐 직후', '곡명 한 글자씩', { track: 't3', slide: 'next-a' }], ['커버 색 추출 실패', '#191414', { fail: true, state: 'paused' }],
+        ['오른쪽 끝 (반전 배치)', '커버 타일이 오른쪽 끝에 있을 때', { flip: true }]
+      ].map(([l, s, x]) => item(l, s, G.miniBar({ ...o, ...x }))).join('');
+      const cards = [
+        ['재생 중', '', {}], ['진행 바 위 마우스', '', { track: 't4', scrub: 62 }], ['불러오는 중', '', { state: 'loading' }], ['Spotify 로그인 전', '', { state: 'login' }],
+        ['재생 중인 기기 없음', '', { state: 'nodevice' }], ['인터넷 끊김', '', { state: 'offline' }], ['오류', '', { state: 'error' }], ['좋아요 직후', '', { liked: true, toast: 'liked' }],
+        ['담기 완료', '', { toast: 'added' }], ['긴 곡명 · 일시정지 · 한 곡 반복', '', { track: 'long', state: 'paused', repeat: 'one', shuffle: false, liked: true }]
+      ].map(([l, s, x]) => item(l, s, G.card({ ...o, repeat: 'all', ...x }))).join('');
+      const panels = [
+        ['플레이리스트 · 목록', G.library({ ...o, view: 'lists', hoverRow: 1 })], ['플레이리스트 · 곡 목록', G.library({ ...o, view: 'tracks', hoverRow: 3 })],
+        ['플레이리스트에 담기', G.library({ ...o, view: 'add', hoverRow: 2 })], ['검색 · 결과', G.search({ ...o, state: 'results', hoverRow: 1 })],
+        ['검색 · 처음 열었을 때', G.search({ ...o, state: 'recent' })], ['검색 · 결과 없음', G.search({ ...o, state: 'empty' })],
+        ['검색 · 찾는 중', G.search({ ...o, state: 'loading' })], ['설정', G.settings({ ...o })]
+      ].map(([l, h]) => item(l, '', h)).join('');
+      const alpha = (cls, track) => `<div class="desk ${cls} desks">${['light', 'dark'].map((m) => ['100', '70', '40'].map((a) => G.miniBar({ skin, mode: m, alpha: a, track })).join('')).join('')}</div>`;
+      out.innerHTML = `
+        <h2>초소형 플레이어</h2><div class="grid g6">${minis}</div>
+        <h2>작은 바 · 360×72</h2><div class="grid g2">${bars}</div>
+        <h2>큰 카드 · 320×480</h2><div class="grid g4">${cards}</div>
+        <h2>패널 · 320×480</h2><div class="grid g4">${panels}</div>
+        <h2>투명도 100 · 70 · 40% (위 줄 라이트, 아래 줄 다크)</h2>${alpha('light', 'short')}<div style="height:16px"></div>${alpha('dark', 'long')}
+        <h2>드래그 영역 (빗금 = 잡고 끄는 곳, 파란 선 = 누르는 곳)</h2><div class="grid g2" style="grid-template-columns:360px 320px">${G.miniBar({ ...o, hover: true, drag: true })}${G.card({ ...o, drag: true })}</div>`;
+    }
+    document.getElementById('skin').onchange = draw;
+    document.getElementById('mode').onchange = draw;
+    draw();
+  })();
+  </script>
+</body>
+</html>

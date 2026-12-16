@@ -1,0 +1,47 @@
+/* player.css(디자인 원본) 위에 덧씌우는 실제 앱 전용 스타일 */
+html, body { height: 100%; margin: 0; background: transparent; overflow: hidden; }
+body { font-family: 'Pretendard Variable', Pretendard, 'Segoe UI', system-ui, sans-serif; word-break: keep-all; user-select: none; }
+#stage { position: fixed; inset: 0; }
+#stage > * { position: absolute; }
+
+/* Windows는 drag 영역의 마우스 입력을 가져가 :hover가 멈춘다. 끌기는 app.js가 직접 처리 */
+.gp, .mini { -webkit-app-region: no-drag; }
+/* 투명 창에서는 바탕화면을 흐리게 할 수 없으므로 끈다 */
+.gp { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+img.cover { display: block; object-fit: contain; }
+button.art { -webkit-app-region: no-drag; }
+.range { cursor: pointer; }
+.range::before, .track-bar::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; } /* 잡기 쉽게 */
+.kbd-row { min-height: 28px !important; font-size: 12px !important; }
+.row.is-current .title-text { color: var(--accent); }
+.p-note { margin: 24px 16px; text-align: center; font-size: var(--fs-sm); color: var(--text-3); line-height: var(--lh-base); }
+.mini-pan { margin-top: 0; }
+.cover { display: block; }
+.pan-lists { max-height: 192px; overflow-y: auto; scrollbar-width: none; }
+/* player.css의 상태 아이콘용 .tile 배경이 초소형 타일까지 덮어써 투명해지는 것을 되돌린다 */
+.mini.tile.gp { background: color-mix(in oklab, color-mix(in oklab, var(--cover) var(--tint), var(--base)) calc(var(--bg-alpha) * var(--base-alpha) * 100%), transparent); }
+/* player.css의 '.skin-vinyl .bar .art'는 스킨과 바가 같은 요소라 적용되지 않는다. 원판 자리(60px)를 확보 */
+.bar.skin-vinyl .art:not(.tile) { width: 60px; }
+.bar.flip:not(.skin-vinyl) .art .cover { margin-left: 0; }
+/* 반전된 바에서 긴 가수 이름이 버튼 위로 넘치지 않게 */
+.bar.flip .title, .bar.flip .sub { max-width: 100%; }
+/* 가져오기 · 구독 화면 */
+.panel .toast { bottom: 68px; }
+.p-foot { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; border-top: 1px solid var(--line); text-align: center; }
+.steps { margin: 6px 8px 12px; padding-left: 20px; font-size: var(--fs-sm); line-height: 1.6; color: var(--text-2); }
+.steps b { color: var(--text); }
+.note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.warn { color: var(--focus) !important; }
+.fix { margin: 2px 4px 8px; padding: 4px; border-radius: 10px; background: var(--hover); }
+.price { min-height: 32px; font-size: var(--fs-sm); white-space: nowrap; }
+.save { margin-right: 8px; font-size: var(--fs-xs); color: var(--accent); }
+.mode-dark input[type="date"] { color-scheme: dark; }
+.p-foot ~ .toast { bottom: 100px; }
+.price .num { flex: none; }
+.chip { font-size: var(--fs-xs); height: 26px; padding: 0 9px; }
+/* Spotify 공식 로고. 최소 크기(전체 70px, 아이콘 21px)를 지키고 색·모양을 바꾸지 않는다 */
+.sp-icon { border: 0; border-radius: 0; opacity: 1; background: url(img/spotify-icon-black.svg) center / contain no-repeat; }
+.sp-logo { border: 0; border-radius: 0; opacity: 1; background: url(img/spotify-full-black.svg) center / contain no-repeat; }
+.mode-dark .sp-icon { background-image: url(img/spotify-icon-white.svg); }
+.mode-dark .sp-logo { background-image: url(img/spotify-full-white.svg); }
