@@ -173,6 +173,8 @@
 .ib::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--hover);
   transform: scale(.4); opacity: 0; transition: transform var(--dur-base) var(--ease), opacity var(--dur-fast), background var(--dur-fast); } /* H4 */
 .ib svg { position: relative; }
+/* 아이콘은 상태에 따라 통째로 바뀌므로(재생↔일시정지 등) 누르는 사이 바뀌어도 클릭이 버튼에 가도록 */
+[data-act] svg { pointer-events: none; }
 .ib:hover, .ib.is-hover { color: var(--text); }
 .ib:hover::before, .ib.is-hover::before { transform: scale(1); opacity: 1; }
 .ib:active, .ib.is-press { color: var(--text); transform: scale(.92); }

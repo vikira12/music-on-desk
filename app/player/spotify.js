@@ -13,6 +13,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 class ApiError extends Error { constructor(status, message, reason) { super(message); this.status = status; this.reason = reason; } }
 
 const image = (list, want) => { const s = (list || []).slice().sort((a, b) => (a.width || 999) - (b.width || 999)); return (s.find((i) => (i.width || 999) >= want) || s.at(-1))?.url || null; };
+const wrapSlice = (a, from, n) => Array.from({ length: Math.min(n, a.length) }, (_, k) => a[(from + k) % a.length]); // from부터 n개, 끝에 닿으면 처음으로 돌아간다
 function toTrack(t) {
   if (!t?.uri || !t.name) return null;
   const imgs = t.album?.images || t.images || t.show?.images;
@@ -133,6 +134,7 @@ class SpotifyPlayer extends EventEmitter {
     const s = this.s;
     if (s.status === 'login') return null;
     if (this.blockedUntil > Date.now()) return this.blockedUntil - Date.now() + 500;
+    if (this.skipping && s.status === 'ready') return 250; // 곡을 넘긴 직후엔 새 곡이 올 때까지 짧게 다시 확인한다
     if (s.status !== 'ready') return 10000;
     if (!s.playing) return this.visible ? 10000 : 60000;
     return Math.min(this.visible ? 5000 : 30000, Math.max(800, s.track.durationMs - this.position() + 600)); // 곡이 끝나면 바로 확인
@@ -153,6 +155,10 @@ class SpotifyPlayer extends EventEmitter {
   }
   async apply(p) {
     const track = this.know(toTrack(p.item)), old = this.s.track, same = old?.id === track.id;
+    if (this.skipping) { // 곡을 넘긴 직후 아직 옛 곡이 오면 건너뛰고 곧 다시 확인한다
+      if (track.id === this.skipping.from && Date.now() < this.skipping.until) return;
+      this.skipping = null;
+    }
     if (same) track.colors = old.colors;
     const listId = p.context?.uri?.match(/^spotify:playlist:(\w+)$/)?.[1] || (/:collection$/.test(p.context?.uri || '') ? LIKED : null);
     const vol = p.device?.volume_percent;
@@ -162,6 +168,8 @@ class SpotifyPlayer extends EventEmitter {
       status: 'ready', track, playing: p.is_playing, listId, shuffle: !!p.shuffle_state, repeat: { context: 'all', track: 'one' }[p.repeat_state] || 'off',
       ...(vol == null ? {} : vol === 0 && this.s.muted ? {} : { volume: vol, muted: false })
     });
+    if (this.chain) this.extendChain(track, p.progress_ms || 0).catch((e) => console.error('다음 곡 이어 붙이기', e.message));
+    if (!same && p.shuffle_state) this.upNext().catch(() => {}); // 셔플 중에는 곡이 바뀔 때마다 다음 곡을 미리 받아 둔다
   }
   // 재생 중인 곳이 없을 때: 켜진 앱이 있으면 마지막 곡을 멈춘 상태로 보여준다
   async idle() {
@@ -190,28 +198,66 @@ class SpotifyPlayer extends EventEmitter {
         if (path === '/me/player/play' && !body && this.s.track) body = { uris: [this.s.track.id], position_ms: Math.round(this.position()) };
         await this.api(method, `${path}${path.includes('?') ? '&' : '?'}device_id=${d.id}`, body);
       });
-    } finally { this.poll(500); }
+    } finally { this.poll(/\/(next|previous)$/.test(path) ? 150 : 500); }
   }
   toggle() { const on = !this.s.playing; return this.control('PUT', `/me/player/${on ? 'play' : 'pause'}`, null, { playing: on }); }
-  next() { return this.control('POST', '/me/player/next'); }
-  prev() { return this.position() > 3000 ? this.seek(0) : this.control('POST', '/me/player/previous'); }
+  next() { return this.skip(1, '/me/player/next'); }
+  prev() { return this.position() > 3000 ? this.seek(0) : this.skip(-1, '/me/player/previous'); }
+  // 다음·이전 곡을 미리 알 수 있으면(셔플·한 곡 반복이 아닐 때) 응답을 기다리지 않고 화면부터 바꾼다. 실제 상태가 오면 그걸로 바로잡는다
+  async skip(step, path) {
+    const cur = this.s.track, ctx = this.s.listId;
+    let guess = null;
+    if (cur && !this.s.shuffle && this.s.repeat !== 'one') {
+      const list = this.chain ? this.chain.ids.map((id) => this.known.get(id)) : ctx ? await this.cache.get('t:' + ctx)?.value.catch(() => null) : null;
+      const at = list ? list.findIndex((t) => t?.id === cur.id) : -1;
+      if (at >= 0 && list.length > 1) guess = list[(at + step + list.length) % list.length];
+    }
+    // 셔플 중에는 미리 받아 둔 대기열의 첫 곡이 다음 곡이다
+    if (!guess && step === 1 && cur && this.s.repeat !== 'one' && this.queued?.for === cur.id) guess = this.known.get(this.queued.ids[0]) || null;
+    if (guess) this.skipping = { from: cur.id, until: Date.now() + 2500 }; // 그 사이 옛 곡이 담긴 상태가 와도 화면을 되돌리지 않는다
+    const patch = guess ? { track: { ...guess, colors: guess.colors || cur.colors }, progressMs: 0, playing: true, ...(ctx === LIKED ? { liked: true } : {}) } : undefined;
+    try { await this.control('POST', path, undefined, patch); } catch (e) { this.skipping = null; throw e; }
+  }
   seek(ms) { const v = Math.max(0, Math.round(ms)); return this.control('PUT', `/me/player/seek?position_ms=${v}`, null, { progressMs: v }); }
   shuffle(on) { return this.control('PUT', `/me/player/shuffle?state=${!!on}`, null, { shuffle: !!on }); }
   repeat(mode) { return this.control('PUT', `/me/player/repeat?state=${{ all: 'context', one: 'track' }[mode] || 'off'}`, null, { repeat: mode }); }
   volume(v) { const n = Math.max(0, Math.min(100, Math.round(v))); return this.control('PUT', `/me/player/volume?volume_percent=${n}`, null, { volume: n, muted: false }); }
   mute(on) { return this.control('PUT', `/me/player/volume?volume_percent=${on ? 0 : this.s.volume}`, null, { muted: !!on }); }
-  async playList(listId, index = 0) {
+  async playList(listId, index = 0, posMs) {
     const tracks = await this.playlistTracks(listId), t = tracks[index];
     if (!t) return;
-    const body = listId === LIKED ? { uris: tracks.slice(index, index + 100).map((x) => x.id) } : { context_uri: `spotify:playlist:${listId}`, offset: { uri: t.id } };
-    return this.control('PUT', '/me/player/play', body);
+    if (listId === LIKED) return this.playUris([...tracks.slice(index), ...tracks.slice(0, index)].map((x) => x.id), posMs); // 좋아요 목록은 따로 넘겨 튼다(이어 붙이며 계속 틀어진다)
+    this.chain = null;
+    return this.control('PUT', '/me/player/play', { context_uri: `spotify:playlist:${listId}`, offset: { uri: t.id }, ...(Number.isFinite(posMs) ? { position_ms: Math.max(0, Math.round(posMs)) } : {}) });
+  }
+  // 보이는 정렬 순서대로 튼다 (renderer가 순서대로 만든 곡 id)
+  playSorted(_listId, ids, posMs) { return this.playUris(Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [], posMs); }
+  // Spotify는 한 번에 곡 100개까지만 따로 받는다. 그래서 100곡을 틀다가 절반쯤 지나면 지금 곡부터 다음 100곡으로 이어 붙인다
+  async playUris(ids, posMs) {
+    if (!ids.length) return;
+    this.chain = { ids, start: 0, busy: false };
+    return this.control('PUT', '/me/player/play', { uris: wrapSlice(ids, 0, 100), ...(Number.isFinite(posMs) ? { position_ms: Math.max(0, Math.round(posMs)) } : {}) });
+  }
+  // (같은 곡을 그 자리부터 다시 틀어서 소리가 잠깐 끊길 수 있다. 대신 목록이 끝나 플레이리스트 밖으로 나가는 일은 없다)
+  async extendChain(track, progressMs) {
+    const c = this.chain;
+    if (!c || c.busy) return;
+    const at = c.ids.indexOf(track.id);
+    if (at < 0) { this.chain = null; return; } // 다른 곡을 틀었다
+    const span = Math.min(100, c.ids.length);
+    if ((at - c.start + c.ids.length) % c.ids.length < Math.max(1, Math.floor(span / 2))) return;
+    c.busy = true;
+    try { await this.control('PUT', '/me/player/play', { uris: wrapSlice(c.ids, at, 100), position_ms: progressMs }); c.start = at; }
+    finally { c.busy = false; }
   }
   // 셔플 중에는 플레이리스트 순서가 아니라 Spotify가 실제로 이어 틀 곡 순서를 쓴다
   async upNext() {
     const d = await this.api('GET', '/me/player/queue');
-    return (d?.queue || []).map((t) => this.know(toTrack(t))).filter(Boolean).map((t) => t.id);
+    const ids = (d?.queue || []).map((t) => this.know(toTrack(t))).filter(Boolean).map((t) => t.id);
+    this.queued = { for: d?.currently_playing ? this.know(toTrack(d.currently_playing))?.id : this.s.track?.id, ids }; // 셔플 중 다음 곡을 미리 알아 두는 데 쓴다
+    return ids;
   }
-  playTrack(id) { return this.control('PUT', '/me/player/play', { uris: [id] }); }
+  playTrack(id) { this.chain = null; return this.control('PUT', '/me/player/play', { uris: [id] }); }
   async like(id, on) {
     await this.api(on ? 'PUT' : 'DELETE', `/me/library?uris=${encodeURIComponent(id)}`);
     await this.edited(LIKED, id, on, 0);

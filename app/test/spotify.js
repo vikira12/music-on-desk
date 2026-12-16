@@ -84,6 +84,41 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
   p.lastEdit = 0; routes['GET /me/playlists'].items[0].snapshot_id = 's9'; routes['GET /playlists/abc/items'] = { items: [{ item: T(8) }], next: null };
   await p.playlists(null, true); assert.deepEqual(await names(), ['곡8']);
 
+  // 정렬한 순서로 튼 목록은 100곡씩 이어 붙인다 (끝나서 플레이리스트 밖으로 나가지 않게)
+  { const ids = Array.from({ length: 250 }, (_, i) => `spotify:track:${i + 1}`), plays = () => log.filter((r) => r.k === 'PUT /me/player/play'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    routes['PUT /me/player/play'] = () => null; routes['GET /me/player'] = playing(1); const n0 = plays().length;
+    await p.playSorted('abc', ids);
+    const first = JSON.parse(plays().at(-1).body);
+    assert.ok(plays().length === n0 + 1 && first.uris.length === 100 && first.uris[0] === ids[0] && first.uris[99] === ids[99], '처음 100곡을 넘긴다');
+    await p.apply(playing(10)); await wait(20);
+    assert.equal(plays().length, n0 + 1, '절반 전에는 그대로 둔다');
+    await p.apply(playing(60)); await wait(20);
+    const ext = JSON.parse(plays().at(-1).body);
+    assert.ok(plays().length === n0 + 2 && ext.uris.length === 100 && ext.uris[0] === ids[59] && ext.uris[99] === ids[158] && ext.position_ms === 5000, '절반쯤 지나면 지금 곡부터 다음 100곡을 이어 붙인다: ' + JSON.stringify([ext.uris[0], ext.uris[99], ext.position_ms]));
+    await p.apply(playing(999)); await wait(20);
+    assert.ok(!p.chain, '목록에 없는 곡을 틀면 이어 붙이기를 멈춘다'); }
+  // 다음 곡을 미리 알 수 있으면 응답을 기다리지 않고 화면부터 바꾼다
+  { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let gate;
+    p.chain = null; p.skipping = null;
+    p.cache.set('t:abc', { until: Date.now() + 300000, value: Promise.resolve([1, 2, 3].map((n) => p.know({ id: 'spotify:track:' + n, title: '곡' + n, artist: '가', cover: 'c', durationMs: 200000 }))) });
+    routes['GET /me/player'] = playing(1); await p.apply(playing(1));
+    routes['POST /me/player/next'] = () => new Promise((r) => { gate = r; }); // 응답을 늦게 준다
+    const done = p.next(); await wait(30);
+    assert.equal(p.state().track.id, 'spotify:track:2', '응답이 오기 전에 다음 곡으로 바뀜');
+    routes['GET /me/player'] = playing(1); // 아직 옛 곡이 오는 상태 → 화면을 되돌리지 않는다
+    gate(null); await done; await wait(350);
+    assert.equal(p.state().track.id, 'spotify:track:2', '옛 곡이 와도 되돌리지 않는다');
+    routes['GET /me/player'] = playing(2); await wait(350);
+    assert.equal(p.state().track.id, 'spotify:track:2'); p.skipping = null; }
+  // 셔플 중에도 미리 받아 둔 대기열 덕분에 다음 곡으로 바로 바뀐다
+  { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let gate;
+    p.chain = null; p.skipping = null; p.cache.delete('t:abc');
+    routes['GET /me/player/queue'] = { currently_playing: T(1), queue: [T(7), T(8)] };
+    routes['GET /me/player'] = playing(1, { shuffle_state: true }); await p.apply(playing(1, { shuffle_state: true })); await wait(50);
+    routes['POST /me/player/next'] = () => new Promise((r) => { gate = r; });
+    const done = p.next(); await wait(30);
+    assert.equal(p.state().track.id, 'spotify:track:7', '셔플 중에도 응답 전에 다음 곡으로 바뀜');
+    gate(null); await done; routes['GET /me/player'] = playing(7, { shuffle_state: true }); await wait(350); p.skipping = null; }
   // 요청 제한: 짧으면 기다렸다 재시도, 한도 초과면 멈추고 알려준다
   let n = 0; routes['GET /search'] = () => (n++ ? { tracks: { items: [T(3)] } } : err(429, { message: 'x' }, { 'retry-after': '1' }));
   assert.equal((await p.search('a')).length, 1);
