@@ -429,12 +429,12 @@
     const rows = sortLists(o.lists, o.settings.listOrder); // 왼쪽 순서는 내 플레이리스트 화면과 같다
     const l = rows.find((x) => x.id === o.panList) || rows[0];
     // 곡 정렬: 설정의 곡 정렬(큰 화면과 같이 씀)을 따른다
-    const mode = o.panSort || 'default', shown = sortTracks(o.panTracks || [], mode, o.panList === 'liked'); // 처음엔 플레이리스트 원래(재생) 순서
+    const mode = o.panSort || 'default', all = o.panTracks || [], shown = mode === 'default' && o.panOrder ? o.panOrder.map((i) => [all[i], i]).filter(([t]) => t) : sortTracks(all, mode, o.panList === 'liked'); // 처음엔 플레이리스트 원래(재생) 순서
     const chips = `<div class="pan-chips" role="radiogroup" aria-label="곡 정렬">${TRACK_SORTS.map(([v, lb]) => `<button class="${v === mode ? 'sel' : ''}" role="radio" aria-checked="${v === mode}" data-act="pan-sort" data-val="${v}">${lb}</button>`).join('')}</div>`;
     const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count}</span></span></button>`).join('')}</div></div>
-    <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span><button class="ib xs${o.shuffle ? ' on' : ''}" data-act="shuffle" aria-label="셔플" aria-pressed="${!!o.shuffle}" title="셔플">${I.shuffle}</button>${LOGO}</div>${chips}
+    <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>${chips}
       <div class="mini-wheel has-chips" data-wheel data-key="${esc(l.id)}">${shown.map(([t, i]) => `
         <button class="mini-row${o.track?.id === t.id ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
           <span class="in" style="animation-delay:${Math.min(i, 7) * 30}ms"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">

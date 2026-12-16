@@ -206,6 +206,11 @@ class SpotifyPlayer extends EventEmitter {
     const body = listId === LIKED ? { uris: tracks.slice(index, index + 100).map((x) => x.id) } : { context_uri: `spotify:playlist:${listId}`, offset: { uri: t.id } };
     return this.control('PUT', '/me/player/play', body);
   }
+  // 셔플 중에는 플레이리스트 순서가 아니라 Spotify가 실제로 이어 틀 곡 순서를 쓴다
+  async upNext() {
+    const d = await this.api('GET', '/me/player/queue');
+    return (d?.queue || []).map((t) => this.know(toTrack(t))).filter(Boolean).map((t) => t.id);
+  }
   playTrack(id) { return this.control('PUT', '/me/player/play', { uris: [id] }); }
   async like(id, on) {
     await this.api(on ? 'PUT' : 'DELETE', `/me/library?uris=${encodeURIComponent(id)}`);

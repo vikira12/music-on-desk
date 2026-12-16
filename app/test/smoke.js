@@ -268,6 +268,10 @@ async function main() {
   ok('왼쪽 순서가 끌어서 정한 순서와 같음', leftIds.slice(1, 1 + ctx.settings.listOrder.length).join() === ctx.settings.listOrder.join(), leftIds.join() + ' / ' + ctx.settings.listOrder.join()); // 그 뒤에 만든 새 목록은 맨 뒤에 붙는다
   await click('[data-act="pan-list"][data-id="drive"]', 400);
   ok('왼쪽 목록을 누르면 바로 재생', p.queue.listId === 'drive' && p.queue.index === 0, JSON.stringify({ listId: p.queue.listId, index: p.queue.index }));
+  // 재생 중인 목록은 '지금 곡 → 다음 곡들' 순서로 보인다(셔플이 아닐 때 플레이리스트 순서대로 이어짐)
+  { const st = p.state(), rows = await js(`[...document.querySelectorAll('.mini-pan.right .mini-wheel .mini-row .in span span:first-child span:first-child')].slice(0, 3).map((e) => e.textContent)`);
+    const q = p.queue, want = [0, 1, 2].map((k) => q.tracks[(q.index + k) % q.tracks.length].title);
+    ok('목록은 지금 곡이 맨 위, 그 아래는 다음에 나올 곡', rows.join('|') === want.join('|') && !st.shuffle, rows.join('|') + ' / ' + want.join('|')); }
   await click('[data-act="pan-song"][data-i="0"]', 400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
   // 초소형 오른쪽 목록의 곡 정렬 칩: 대기열에는 없고, 플레이리스트를 열면 나타난다
@@ -291,12 +295,12 @@ async function main() {
   ok('바: 커버에 올리면 목록 두 개', (await js(`document.querySelectorAll('.bar-pan .mini-pan').length`)) === 2);
   ok('바: 목록이 창 안에 들어옴', await js(`(() => { const r = document.querySelector('.bar-pan')?.getBoundingClientRect(); return !!r && r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`));
   await shot('14b-bar-panels');
-  // 셔플: 바 컨트롤과 목록 머리의 버튼이 같은 셔플 상태를 켜고 끈다
+  // 셔플: 바 컨트롤의 버튼이 셔플을 켜고 끈다(목록 머리에는 따로 두지 않는다)
   const sh0 = p.state().shuffle;
-  await click('.bar-pan [data-act="shuffle"]', 300);
-  ok('바 목록 머리의 셔플 버튼', p.state().shuffle === !sh0 && (await has('.bar-pan [data-act="shuffle"].on')) === !sh0);
   await click('.bar .ctrls [data-act="shuffle"]', 300);
-  ok('바 컨트롤의 셔플 버튼', p.state().shuffle === sh0);
+  ok('바 컨트롤의 셔플 버튼', p.state().shuffle === !sh0);
+  ok('목록 머리에는 셔플 버튼이 없음', !(await has('.bar-pan .mini-pan-head [data-act="shuffle"]')));
+  await click('.bar .ctrls [data-act="shuffle"]', 300);
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('바: 벗어나면 목록 닫힘', !(await has('.bar-pan')));
 

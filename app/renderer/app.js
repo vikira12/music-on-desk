@@ -7,7 +7,7 @@
 
   const ui = {
     view: 'bar', enter: '', slide: '', toast: null, back: false,
-    open: false, panList: null, panTracks: null, panSort: 'default', panFlip: false, center: 0,
+    open: false, panList: null, panTracks: null, panOrder: null, panSort: 'default', panFlip: false, center: 0,
     lists: null, list: null, tracks: null, target: null, filter: '', from: 'card',
     query: '', results: null, recent: null,
     draft: null, fix: -1, matching: false, making: false, picking: false, confirm: '', into: false, form: null
@@ -254,10 +254,22 @@
     if (!id) return;
     if (!listId && !ui.open) ui.panSort = 'default'; // 새로 열 때마다 플레이리스트 원래 순서로 시작
     const tracks = await call('playlistTracks', id).catch(() => []);
+    // 지금 재생 중인 목록이면 '지금 곡 → 다음에 나올 곡' 순서로 보여 준다(셔플이면 Spotify가 정한 다음 곡들)
+    let order = null;
+    if (P.track && P.context?.listId === id) {
+      const at = tracks.findIndex((t) => t.id === P.track.id);
+      if (at >= 0) {
+        const byId = new Map(tracks.map((t, i) => [t.id, i]));
+        const nextIds = P.shuffle ? await call('upNext').catch(() => []) : [];
+        const fromQueue = nextIds.map((x) => byId.get(x)).filter((i) => i !== undefined && i !== at);
+        const seq = P.shuffle && fromQueue.length ? fromQueue : [...tracks.keys()].slice(at + 1).concat([...tracks.keys()].slice(0, at));
+        order = [at, ...new Set(seq)];
+      }
+    }
     if (ui.view !== view || !['mini', 'bar'].includes(view) || (listId && !ui.open)) return;
     ui.panFlip = !!listId && !ui.panFlip;
     const shown = G.sortTracks(tracks, ui.panSort, id === 'liked'); // center는 화면에 보이는 순서의 번호
-    Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, shown.findIndex(([t]) => t.id === P.track?.id)) });
+    Object.assign(ui, { panList: id, panTracks: tracks, panOrder: order, open: true, center: order ? 0 : Math.max(0, shown.findIndex(([t]) => t.id === P.track?.id)) });
     render();
     const wheel = stage.querySelector('[data-wheel]');
     if (wheel) wheel.scrollTop = Math.max(0, (ui.center - 1) * 44);
