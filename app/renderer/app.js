@@ -57,6 +57,7 @@
       patch(stage.firstElementChild, tpl.content.firstElementChild);
     }
     measureTitle();
+    trackShape();
   }
   function patch(a, b) {
     if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || (a.nodeType === 1 && a.dataset.key !== b.dataset.key)) return a.replaceWith(b);
@@ -276,6 +277,20 @@
   function closePanSoon() { clearTimeout(tHover); tHover = setTimeout(() => { if (ui.open) { ui.open = false; render(); } }, 300); }
 
   /* ---------- 빈 곳은 클릭이 뒤로 통과 ---------- */
+  // 리눅스: 플레이어가 차지한 영역을 알려 창 모양을 맞춘다. 펼침 효과 동안은 따라가며 보낸다
+  let shapeKey = '', shapeUntil = 0, shapeRaf = 0;
+  function sendShape() {
+    shapeRaf = 0;
+    const rects = [...stage.querySelectorAll('.gp, .mini')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height }));
+    const key = JSON.stringify(rects) + S.size;
+    if (key !== shapeKey) { shapeKey = key; api.ui('shape', rects); }
+    if (Date.now() < shapeUntil) shapeRaf = requestAnimationFrame(sendShape);
+  }
+  function trackShape() {
+    if (!S?.linux) return;
+    shapeUntil = Date.now() + 700;
+    shapeRaf ||= requestAnimationFrame(sendShape);
+  }
   let through = true;
   function setThrough(on) { if (on !== through) { through = on; api.ui('through', on); } }
   addEventListener('mousemove', (e) => { if (!press && !scrub) setThrough(!e.target.closest?.('.gp, .mini')); });
@@ -503,6 +518,7 @@
   api.init().then(async (d) => {
     S = d.settings; L = d.layout; P = d.state;
     ui.view = S.view;
+    document.documentElement.classList.toggle('linux', !!S.linux);
     await document.fonts.ready;
     render();
     setInterval(tick, 250);

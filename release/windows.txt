@@ -1,0 +1,17 @@
+music on desk - Windows용
+
+[준비] Spotify Premium 계정과 Spotify 앱이 필요합니다.
+
+1. https://developer.spotify.com/dashboard 에서 Create app을 누릅니다.
+   - Redirect URI: http://127.0.0.1:8888/callback
+   - Web API 체크
+2. 앱 설정에 나오는 Client ID를 이 폴더의 config.json에 넣습니다.
+   { "spotifyClientId": "여기에 Client ID" }
+   Client secret은 넣지 마세요. 비워 두면 가짜 곡으로 화면만 볼 수 있습니다.
+3. "music on desk.exe"를 실행하고 로그인을 누릅니다.
+
+[아이콘과 자동 시작] 이 폴더에서 PowerShell을 열고 한 번만 실행합니다.
+   & ".\music on desk.exe" --install
+
+실행 전에 폴더를 옮기지 않을 곳에 두세요. 옮기면 위 명령을 다시 실행해야 합니다.
+서명하지 않은 개인 프로그램이라 Windows가 경고를 띄울 수 있습니다.

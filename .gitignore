@@ -4,3 +4,4 @@ app/config.json
 app/test/shots/
 *Zone.Identifier
 *.log
+dist/

@@ -8,10 +8,13 @@ const { pick } = require('./colors');
 const { matchSong } = require('./match');
 const Subs = require('./renderer/subs');
 
-const APP_ID = 'personal.gyeotnun';
-const NAME = 'music on desk', OLD_NAME = '곁눈', OLD_LOGIN = 'Gyeotnun';
-// 이름을 바꾸기 전의 로그인·설정을 그대로 쓰려고 저장 폴더는 옛 이름을 유지한다
-if (path.basename(app.getPath('userData')) === NAME) app.setPath('userData', path.join(app.getPath('appData'), OLD_NAME));
+const desktop = require('./desktop');
+const { NAME, OLD_NAME, APP_ID } = desktop;
+// 리눅스: 창이 스스로 위치를 정하고 항상 위에 있으려면 X11(Wayland에서는 XWayland)로 떠야 한다
+const LINUX = process.platform === 'linux';
+if (LINUX) app.commandLine.appendSwitch('ozone-platform', 'x11');
+// 이름을 바꾸기 전의 로그인·설정을 그대로 쓰려고 Windows의 저장 폴더는 옛 이름을 유지한다
+if (!LINUX && path.basename(app.getPath('userData')) === NAME) app.setPath('userData', path.join(app.getPath('appData'), OLD_NAME));
 
 const SCALES = { s: 0.9, m: 1, l: 1.15 };
 const DEFAULTS = { skin: 'vinyl', mode: 'dark', shape: 'tile', size: 'm', alpha: 100, onTop: true, view: 'bar', anchor: null, flip: false, recentSearches: [], drafts: [], subs: [], notified: {} };
@@ -36,14 +39,14 @@ function saveSettings() { clearTimeout(saveTimer); saveTimer = setTimeout(writeS
 const scale = () => SCALES[settings.size] || 1;
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
 const isDark = () => (settings.mode === 'system' ? nativeTheme.shouldUseDarkColors : settings.mode === 'dark');
-const uiSettings = () => ({ ...settings, dark: isDark(), version: require('./package.json').version, keys, autoStart: autoStarts() });
+const uiSettings = () => ({ ...settings, dark: isDark(), version: require('./package.json').version, linux: LINUX, keys, autoStart: desktop.autoStarts() });
 
 // ---------- 플레이어 ----------
 // 로그인 정보는 Windows 계정으로 암호화해 저장한다
 const tokenFile = () => path.join(app.getPath('userData'), 'spotify.bin');
 const store = {
   load() { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(tokenFile()))); } catch { return null; } },
-  save(t) { if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(tokenFile(), safeStorage.encryptString(JSON.stringify(t))); },
+  save(t) { if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(tokenFile(), safeStorage.encryptString(JSON.stringify(t)), { mode: 0o600 }); else console.error('암호화 저장소(gnome-keyring)가 없어 로그인을 저장하지 못했어요. 다음에 켜면 다시 로그인해야 해요.'); },
   clear() { fs.rmSync(tokenFile(), { force: true }); }
 };
 async function coverColors(url) {
@@ -53,36 +56,20 @@ async function coverColors(url) {
   return img.isEmpty() ? null : pick(img.resize({ width: 48, height: 48 }).toBitmap());
 }
 function createPlayer() {
+  if (process.env.GYEOTNUN_DEMO) return new MockPlayer();
   let clientId = '';
-  try { clientId = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8').replace(/^\uFEFF/, '')).spotifyClientId; } catch (e) { console.error('config.json이 없거나 잘못됐어요. 가짜 곡으로 시작합니다.', e.message); }
-  if (process.env.GYEOTNUN_DEMO || !clientId) return new MockPlayer();
+  // 내려받은 버전은 실행 파일 옆의 config.json, 소스로 실행할 때는 app/config.json
+  const file = path.join(app.isPackaged ? path.dirname(process.execPath) : __dirname, 'config.json');
+  try { clientId = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')).spotifyClientId; } catch (e) { console.error('config.json이 없거나 잘못됐어요. 가짜 곡으로 시작합니다.', e.message); }
+  if (!clientId) return new MockPlayer();
   return new SpotifyPlayer({ clientId, store, colors: coverColors, open: (url) => { if (/^(https:\/\/accounts\.spotify\.com\/|spotify:)/.test(url)) shell.openExternal(url); } });
 }
 const key = (cmd) => () => Promise.resolve(player[cmd]()).catch((e) => console.error(cmd, e.message)); // 단축키
 
-// ---------- 바로가기 · 자동 시작 ----------
-const loginItem = () => ({ path: process.execPath, args: [__dirname], name: NAME });
-// openAtLogin은 name을 지정한 항목을 찾지 못하므로 목록에서 직접 확인한다
-const loginEntry = (name) => (app.getLoginItemSettings(loginItem()).launchItems || []).find((i) => i.name === name);
-const autoStarts = () => !!loginEntry(NAME)?.enabled;
-const setAutoStart = (on) => app.setLoginItemSettings({ ...loginItem(), openAtLogin: on });
-// 시작 메뉴 바로가기의 appUserModelId가 있어야 Windows 알림이 앱 이름으로 뜬다
-function install() {
-  const link = { target: process.execPath, args: `"${__dirname}"`, cwd: __dirname, icon: path.join(__dirname, 'assets', 'app.ico'), iconIndex: 0, description: 'music on desk 음악 플레이어', appUserModelId: APP_ID };
-  const dirs = [app.getPath('desktop'), path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')];
-  const done = dirs.every((d) => shell.writeShortcutLink(path.join(d, NAME + '.lnk'), link));
-  // 이미 정해 둔 자동 시작 여부는 지키고, 옛 이름의 항목은 정리한다
-  const prev = loginEntry(NAME) || loginEntry(OLD_LOGIN), on = prev ? prev.enabled : true;
-  setAutoStart(on);
-  app.setLoginItemSettings({ ...loginItem(), name: OLD_LOGIN, openAtLogin: false });
-  if (done) for (const d of dirs) fs.rmSync(path.join(d, OLD_NAME + '.lnk'), { force: true });
-  return done && autoStarts() === on;
-}
-
 // ---------- 구독 알림 ----------
 const hooks = {
   notify({ title, body }) {
-    const n = new Notification({ title, body, icon: path.join(__dirname, 'assets', 'app.ico') });
+    const n = new Notification({ title, body, icon: desktop.ICON });
     n.on('click', () => { showWindow(); send('open', 'subs'); });
     n.show();
   }
@@ -147,25 +134,32 @@ function createWindow() {
   }
   win = new BrowserWindow({
     ...layout.WIN, show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
-    hasShadow: false, skipTaskbar: true, focusable: false, alwaysOnTop: settings.onTop, title: NAME,
+    hasShadow: false, skipTaskbar: true, focusable: LINUX, alwaysOnTop: settings.onTop, title: NAME,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(scale()));
-  win.setIgnoreMouseEvents(true, { forward: true });
+  if (!LINUX) win.setIgnoreMouseEvents(true, { forward: true });
   applyOnTop();
   relayout();
-  win.once('ready-to-show', () => win.showInactive());
+  win.once('ready-to-show', () => { win.showInactive(); topAfterShow(); });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
+function setShape(rects) {
+  const z = scale(), list = rects.slice(0, 20).map((r) => ({ x: Math.max(0, Math.floor(r.x * z)), y: Math.max(0, Math.floor(r.y * z)), width: Math.ceil(r.width * z), height: Math.ceil(r.height * z) })).filter((r) => r.width > 0 && r.height > 0);
+  if (list.length) win.setShape(list);
+}
 function applyOnTop() { win.setAlwaysOnTop(settings.onTop, 'screen-saver'); }
-function showWindow() { player.visible = true; player.poll?.(); win.showInactive(); win.moveTop(); send('visible', true); }
+// 리눅스는 창이 실제로 뜬 뒤에 설정해야 적용된다
+function topAfterShow() { if (LINUX) for (const ms of [200, 1000]) setTimeout(() => !win.isDestroyed() && applyOnTop(), ms); }
+function showWindow() { player.visible = true; player.poll?.(); win.showInactive(); topAfterShow(); win.moveTop(); send('visible', true); }
 function hideWindow() { player.visible = false; win.hide(); send('visible', false); }
 function toggleWindow() { win.isVisible() ? hideWindow() : showWindow(); }
 
 // 평소에는 눌러도 작업 중인 창의 포커스를 뺏지 않고, 글자를 입력할 때만 포커스를 받는다
 function setTyping(on) {
+  if (LINUX) { if (on) win.focus(); return; } // 리눅스는 실행 중에 포커스 가능 여부를 바꿀 수 없다
   win.setFocusable(on);
   win.setSkipTaskbar(true);
   if (on) win.focus(); else win.blur();
@@ -212,12 +206,14 @@ function registerIpc() {
   ipcMain.handle('clipboard', (e) => fromUs(e) && ({ html: clipboard.readHTML(), text: clipboard.readText() })); // '붙여넣기' 버튼을 눌렀을 때만
   ipcMain.on('ui', (e, cmd, a, b) => {
     if (!fromUs(e)) return;
-    if (cmd === 'through') win.setIgnoreMouseEvents(!!a, { forward: true });
+    if (cmd === 'through') { if (!LINUX) win.setIgnoreMouseEvents(!!a, { forward: true }); }
+    // 리눅스는 forward가 없어 창 모양 자체를 플레이어만큼으로 줄인다
+    else if (cmd === 'shape') { if (LINUX && Array.isArray(a)) setShape(a); }
     else if (cmd === 'drag-start') startDrag(a);
     else if (cmd === 'drag-end') stopDrag();
     else if (cmd === 'typing') setTyping(!!a);
     else if (cmd === 'hide') hideWindow();
-    else if (cmd === 'auto-start') { setAutoStart(!!a); send('settings', uiSettings()); }
+    else if (cmd === 'auto-start') { desktop.setAutoStart(!!a); send('settings', uiSettings()); }
     else if (cmd === 'set' && VALID[a]?.(b)) {
       settings[a] = b;
       saveSettings();
@@ -230,10 +226,16 @@ function registerIpc() {
 
 app.setAppUserModelId(APP_ID);
 if (process.argv.includes('--install')) {
-  app.whenReady().then(() => { const done = install(); console.log(done ? '바로가기와 자동 시작을 설정했어요.' : '바로가기나 자동 시작 설정에 실패했어요.'); app.exit(done ? 0 : 1); });
+  app.whenReady().then(() => { const done = desktop.install(); console.log(done ? '바로가기와 자동 시작을 설정했어요.' : '바로가기나 자동 시작 설정에 실패했어요.'); app.exit(done ? 0 : 1); });
 } else if (!app.requestSingleInstanceLock() || process.argv.includes('--quit')) app.quit(); // --quit은 켜져 있는 앱을 끈다
 else {
-  app.on('second-instance', (_e, argv) => (argv.includes('--quit') ? app.quit() : win && showWindow()));
+  app.on('second-instance', (_e, argv) => {
+    // 리눅스(Wayland)에서는 전역 단축키가 막히므로, 시스템 단축키에 이 명령을 연결해 쓸 수 있게 한다
+    const cmd = ['toggle', 'next', 'prev', 'fold'].find((c) => argv.includes('--' + c));
+    if (argv.includes('--quit')) app.quit();
+    else if (cmd) cmd === 'fold' ? send('fold') : key(cmd)();
+    else if (win) showWindow();
+  });
   app.whenReady().then(() => {
     settings = loadSettings();
     player = createPlayer();

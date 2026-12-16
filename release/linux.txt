@@ -1,0 +1,18 @@
+music on desk - Linux(Ubuntu)용, 시험 중
+
+[준비] Spotify Premium 계정과 Spotify 앱이 필요합니다.
+
+1. https://developer.spotify.com/dashboard 에서 Create app을 누릅니다.
+   - Redirect URI: http://127.0.0.1:8888/callback
+   - Web API 체크
+2. 앱 설정에 나오는 Client ID를 이 폴더의 config.json에 넣습니다.
+   { "spotifyClientId": "여기에 Client ID" }
+   Client secret은 넣지 마세요. 비워 두면 가짜 곡으로 화면만 볼 수 있습니다.
+3. 최근 Ubuntu는 앱의 보안 샌드박스를 막으므로 이 폴더에서 한 번 허용해 줍니다.
+   sudo chown root:root chrome-sandbox
+   sudo chmod 4755 chrome-sandbox
+4. ./start.sh 를 실행하고 로그인을 누릅니다.
+
+[아이콘과 자동 시작] ./start.sh --install
+[단축키] 앱을 켜 둔 채 설정 > 키보드 > 사용자 지정 단축키에 등록합니다.
+   /이/폴더/위치/start.sh --toggle   (--next, --prev, --fold도 됩니다)

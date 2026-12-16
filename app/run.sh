@@ -11,7 +11,7 @@ dst="$base/Gyeotnun-dev"
 mkdir -p "$dst"
 # 켜져 있으면 끄고 새 버전으로 바꾼다
 (cd "$dst" && [ -f main.js ] && [ -f node_modules/electron/dist/electron.exe ] && timeout 10 ./node_modules/electron/dist/electron.exe . --quit >/dev/null 2>&1) || true
-for f in main.js match.js colors.js config.json config.example.json layout.js preload.js package.json player renderer assets test; do
+for f in main.js desktop.js match.js colors.js config.json config.example.json layout.js preload.js package.json player renderer assets test; do
   [ -e "$src/$f" ] || continue # config.json은 없을 수 있다
   rm -rf "${dst:?}/$f"
   cp -r "$src/$f" "$dst/$f"

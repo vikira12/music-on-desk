@@ -45,3 +45,6 @@ button.art { -webkit-app-region: no-drag; }
 .sp-logo { border: 0; border-radius: 0; opacity: 1; background: url(img/spotify-full-black.svg) center / contain no-repeat; }
 .mode-dark .sp-icon { background-image: url(img/spotify-icon-white.svg); }
 .mode-dark .sp-logo { background-image: url(img/spotify-full-white.svg); }
+
+/* 리눅스는 창을 플레이어 크기로 자르므로 바깥 그림자를 끈다 */
+.linux .gp, .linux .mini { box-shadow: none !important; }

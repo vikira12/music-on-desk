@@ -2,7 +2,7 @@
 
 바탕화면 위에 항상 떠 있는 작은 Spotify 플레이어입니다. 소리는 Spotify 앱이 내고, 이 앱은 리모컨 역할을 합니다.
 
-![Windows](https://img.shields.io/badge/Windows-11-informational)
+![Windows](https://img.shields.io/badge/Windows-11-informational) ![Ubuntu](https://img.shields.io/badge/Ubuntu-시험_중-orange)
 
 - 초소형, 작은 바, 큰 카드 세 가지 크기와 LP·글래스·미니멀 스타일
 - 재생, 검색, 좋아요, 플레이리스트 만들기·삭제, 곡 추가·빼기
@@ -10,28 +10,20 @@
 - 구독료 비교와 결제일 알림
 - 다른 앱을 쓰는 중에도 되는 단축키
 
-## 필요한 것
+## 내려받기
 
-- Windows 11 (다른 환경에서는 시험하지 않았습니다)
-- [Node.js](https://nodejs.org) 22 이상
-- Spotify **Premium** 계정과 Spotify 앱
+| 운영체제 | 파일 | 상태 |
+|---|---|---|
+| **Windows 11** | [`music-on-desk-…-windows-x64.zip`](https://github.com/vikira12/music-on-desk/releases/latest) | 사용 중 |
+| **Ubuntu** | [`music-on-desk-…-linux-x64.tar.gz`](https://github.com/vikira12/music-on-desk/releases/latest) | 시험 중 (WSL에서만 확인, 실제 GNOME 데스크톱은 미확인) |
 
-## 설치
+Spotify **Premium** 계정과 Spotify 앱이 필요합니다.
 
-### 1. 내려받기
-
-```powershell
-git clone https://github.com/vikira12/music-on-desk.git
-cd music-on-desk\app
-npm install
-copy config.example.json config.json
-```
-
-### 2. Spotify Client ID 넣기
+### 1. Client ID 만들기 (공통)
 
 1. [Spotify 개발자 대시보드](https://developer.spotify.com/dashboard)에서 **Create app**을 누릅니다.
 2. Redirect URI에 `http://127.0.0.1:8888/callback`을 넣고, **Web API**를 체크한 뒤 저장합니다.
-3. 앱 설정에 나오는 **Client ID**를 `config.json`에 넣습니다.
+3. 앱 설정에 나오는 **Client ID**를, 압축을 푼 폴더의 `config.json`에 넣습니다.
 
 ```json
 {
@@ -41,25 +33,57 @@ copy config.example.json config.json
 
 Client secret은 쓰지 않습니다. 어디에도 넣지 마세요. Client ID가 비어 있으면 가짜 곡으로 화면만 볼 수 있습니다.
 
-### 3. 실행
+### 2-A. Windows
+
+`music on desk.exe`를 실행하고 **로그인**을 누릅니다. 서명하지 않은 프로그램이라 Windows가 경고를 띄울 수 있습니다.
+
+바탕화면·시작 메뉴 아이콘과 자동 시작은 그 폴더의 PowerShell에서 한 번만 설정합니다.
 
 ```powershell
-npm start        # 실행
-npm run setup    # 바탕화면·시작 메뉴 아이콘과 자동 시작 설정 (한 번만)
+& ".\music on desk.exe" --install
 ```
 
-화면의 **로그인**을 눌러 Spotify에 연결합니다. 로그인 정보는 그 PC에만 암호화해 저장하며, Spotify 규칙에 따라 6개월마다 다시 로그인해야 합니다.
+### 2-B. Ubuntu
+
+```bash
+tar xzf music-on-desk-*-linux-x64.tar.gz && cd music-on-desk-*-linux-x64
+# 최근 Ubuntu는 Electron의 보안 샌드박스를 막으므로 한 번 허용해 줍니다
+sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
+./start.sh              # 실행
+./start.sh --install    # 앱 목록 아이콘과 자동 시작 (한 번만)
+```
+
+로그인 정보는 그 PC에만 암호화해 저장하며, Spotify 규칙에 따라 6개월마다 다시 로그인해야 합니다.
+
+### Ubuntu에서 다른 점
+
+- **단축키:** Wayland에서는 다른 앱을 쓰는 중에 앱 단축키가 안 될 수 있습니다. 앱을 켜 둔 채 **설정 → 키보드 → 사용자 지정 단축키**에 아래 명령을 등록하세요. `--toggle` 대신 `--next`, `--prev`, `--fold`도 됩니다.
+  ```
+  /압축을/푼/위치/start.sh --toggle
+  ```
+- **로그인 저장:** `gnome-keyring`으로 암호화합니다. 없으면 켤 때마다 로그인해야 합니다.
+- **화면:** 바깥 그림자가 없고, 누르면 다른 창처럼 포커스를 가져갑니다.
 
 ## 다른 기기, 다른 계정
 
 - **내 다른 PC:** 같은 Client ID를 넣고 같은 계정으로 로그인하면 됩니다. 구독 메모와 멜론에서 가져온 목록은 PC마다 따로 저장됩니다.
 - **다른 사람:** 각자 자기 Client ID를 만드는 방법을 권합니다. 내 Client ID를 같이 쓰려면 대시보드의 **User Management**에 그 사람의 Spotify 이메일을 먼저 등록해야 하고, 인원 제한(5명)이 있습니다.
 
-## 개발
+## 소스로 실행하기
 
-```powershell
+[Node.js](https://nodejs.org) 22 이상이 필요합니다. Windows와 Linux가 같은 코드를 씁니다.
+
+```bash
+git clone https://github.com/vikira12/music-on-desk.git
+cd music-on-desk/app
+npm install
+npx install-electron
+# config.example.json을 config.json으로 복사하고 Client ID를 넣은 뒤
+npm start
 npm test         # 자동 점검 (가짜 데이터와 흉내 서버만 사용)
 ```
+
+`./release.sh`(Linux·WSL)는 운영체제별 배포 파일을 `dist/`에 만듭니다.
 
 WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(`./run.sh`, `./run.sh install`, `./run.sh test`).
 
@@ -67,6 +91,7 @@ WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(
 |---|---|
 | `design/` | 화면 디자인 원본 |
 | `app/main.js` | 창, 트레이, 단축키, 알림 |
+| `app/desktop.js` | Windows·Linux별 아이콘과 자동 시작 |
 | `app/player/` | Spotify 연결(`spotify.js`)과 가짜 플레이어(`mock.js`) |
 | `app/renderer/` | 화면 |
 

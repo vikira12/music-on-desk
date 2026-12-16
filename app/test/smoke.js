@@ -10,6 +10,7 @@ app.setPath('userData', path.join(tmp, 'data'));
 const shots = path.join(__dirname, 'shots');
 fs.mkdirSync(shots, { recursive: true });
 process.env.GYEOTNUN_DEMO = '1';
+const LINUX = process.platform === 'linux';
 const ctx = require('../main.js');
 const noticed = [];
 ctx.hooks.notify = (n) => noticed.push(n); // 테스트 중에는 실제 알림을 띄우지 않는다
@@ -60,6 +61,7 @@ async function main() {
   const errors = [];
   while (!ctx.win) await wait(50);
   const win = ctx.win, p = ctx.player;
+  let shape; if (LINUX) { const real = win.setShape.bind(win); win.setShape = (r) => { shape = r; real(r); }; }
   // 테스트 중 실제 마우스가 지나가도 영향을 받지 않게 막는다. 흉내 낸 입력은 그대로 들어간다
   const ignore = win.setIgnoreMouseEvents.bind(win);
   win.setIgnoreMouseEvents = () => ignore(true);
@@ -68,7 +70,7 @@ async function main() {
   await wait(1500);
 
   ok('항상 위에 표시', win.isAlwaysOnTop());
-  ok('포커스를 뺏지 않음', !win.isFocusable() && !win.isFocused());
+  ok('포커스를 뺏지 않음', LINUX || (!win.isFocusable() && !win.isFocused()));
   const { keys } = await js('gyeot.init().then((d) => d.settings)');
   console.log('      단축키:', JSON.stringify(keys));
   ok('전역 단축키 4개 등록', ['toggle', 'next', 'prev', 'fold'].every((k) => keys[k] && globalShortcut.isRegistered('Control+Alt+' + keys[k])));
@@ -123,7 +125,7 @@ async function main() {
   await shot('08-add');
   await click('[data-act="add-pick"][data-id="rain"]', 500);
   ok('담기', p.list('rain').tracks.some((t) => t.id === p.track.id) && (await text('.toast span')) === '‘비 오는 날’에 담았어요');
-  ok('입력이 끝나면 포커스 해제', !win.isFocusable());
+  ok('입력이 끝나면 포커스 해제', LINUX || !win.isFocusable());
   await shot('09-card-added');
   await click('[data-act="undo"]', 300);
   ok('담기 취소', !p.list('rain').tracks.some((t) => t.id === p.track.id));
@@ -232,6 +234,7 @@ async function main() {
   await wait(2200); await shot('25-subs');
   await click('[data-act="to-settings"]', 400); await shot('26-settings'); await click('[data-act="back"]', 400);
 
+  if (LINUX) { const r = await js(`(() => { const r = document.querySelector('.gp').getBoundingClientRect(); return [r.width, r.height].map(Math.round); })()`); ok('창 모양이 플레이어 크기와 같음', shape?.length === 1 && Math.abs(shape[0].width - r[0]) <= 1 && Math.abs(shape[0].height - r[1]) <= 1, JSON.stringify([shape, r])); }
   await click('[data-act="collapse"]', 400); ok('작은 바로 접기', await has('.bar'));
   await click('[data-act="cover"]', 600); ok('초소형으로 접기', await has('.mini.tile'));
   ok('초소형 배경이 바와 같음', !(await js(`getComputedStyle(document.querySelector('.mini.tile')).backgroundColor`)).startsWith('rgba(245'));
