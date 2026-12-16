@@ -277,12 +277,12 @@
   let realFor = '';
   async function syncNext() {
     const id = P.track?.id;
-    if (!ui.open || !ui.panOrder || !id || realFor === id) return;
+    if (!ui.open || !id || realFor === id) return;
     realFor = id;
-    const ids = await call('upNext').catch(() => null);
-    if (!ids) { realFor = ''; return; }
+    const tracks = await call('nextTracks').catch(() => null);
+    if (!tracks) { realFor = ''; return; }
     if (P.track?.id !== id || !ui.open) return;
-    ui.panReal = { for: id, ids };
+    ui.panReal = { for: id, ids: tracks.map((t) => t.id), tracks };
     render();
   }
   // 본 목록은 기억해 두었다가 바로 보여 주고, 뒤에서 새로 받아 달라졌을 때만 고친다 (플레이리스트를 바꿀 때 기다리지 않게)
@@ -624,7 +624,9 @@
   api.on('state', (s) => {
     if (!S) return;
     const changed = P.track && s.track && P.track.id !== s.track.id;
+    const shufChanged = P.shuffle !== undefined && s.shuffle !== undefined && P.shuffle !== s.shuffle;
     P = s;
+    if (shufChanged) { ui.panReal = null; realFor = ''; setTimeout(() => ui.open && syncNext(), 700); } // 셔플을 켜고 끄면 이어 틀 곡이 바뀌므로 대기열을 다시 받는다 (Spotify가 섞는 시간을 잠깐 기다린다)
     if (changed) { ab = !ab; ui.slide = `${dir}-${ab ? 'a' : 'b'}`; dir = 'next'; if (!scrub) ui.toast = null; }
     if (P.status !== 'ready') ui.open = false;
     if (ui.open && ui.panTracks) { // 곡이 바뀌면(목록을 눌러 재생을 시작한 때도) 목록이 '지금 곡부터'를 따라간다
@@ -632,7 +634,7 @@
       if (changed) { ui.panShuf = null; ui.panReal = null; if (ui.panSort === 'shuffle') ui.panSort = ''; }
     }
     render();
-    if (changed && ui.open && ui.panOrder) syncNext();
+    if (changed && ui.open) syncNext();
   });
   api.on('layout', (l) => { L = l; if (S) render(); });
   api.on('settings', (s) => { if (S) { S = s; shifts.clear(); render(); } });
