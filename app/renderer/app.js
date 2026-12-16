@@ -249,15 +249,15 @@
   // 지금 재생 중인 목록이면 '지금 곡 → 다음 곡들' 순서(셔플과 상관없이 재생목록 순서 그대로). 아니면 null
   // 지금 재생 중인 목록의 정렬을 바꾸면, 지금 곡을 그 자리에서 이어서 틀면서 다음 곡들을 새 정렬 순서로 바꾼다 (Spotify처럼 보이는 순서 = 재생 순서)
   function resortPlayback() {
-    if (!ui.panOrder || !P.track || !P.playing || P.shuffle || !ui.panTracks) return;
+    if (!ui.panOrder || !P.track || !P.playing || P.shuffle || !ui.panTracks || P.context?.listId !== ui.panList) return; // 다른 앨범 등을 듣는 중이면 정렬만 바꾼다
     const at = ui.panTracks.findIndex((t) => t.id === P.track.id);
     if (at < 0) return;
     ui.panReal = null; realFor = ''; // 재생 순서가 바뀌므로 이전 대기열 정보는 버리고 새로 받는다
     Promise.resolve(playShown(ui.panList, ui.panTracks, at, P.progressMs + (Date.now() - P.at))).then(() => syncNext());
   }
-  // 정렬을 바꿔 뒀으면 보이는 순서대로, 기본 순서면 플레이리스트 그대로 튼다
+  // 정렬을 바꿔 뒀으면 보이는 순서대로, 기본 순서거나 셔플 중이면 플레이리스트 그대로 튼다
   function playShown(listId, tracks, at, posMs) {
-    if (S.trackSort === 'default' || !tracks?.length) { ui.sortedPlay = null; return run('playList', listId, at, posMs); }
+    if (S.trackSort === 'default' || P.shuffle || !tracks?.length) { ui.sortedPlay = null; return run('playList', listId, at, posMs); }
     const rows = G.sortTracks(tracks, S.trackSort, listId === 'liked'), k = Math.max(0, rows.findIndex(([, i]) => i === at));
     ui.sortedPlay = { id: listId, mode: S.trackSort };
     return run('playSorted', listId, [...rows.slice(k), ...rows.slice(0, k)].map(([t]) => t.id), posMs); // 전부 넘기면 앱이 100곡씩 이어 붙인다

@@ -86,17 +86,29 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
 
   // 정렬한 순서로 튼 목록은 100곡씩 이어 붙인다 (끝나서 플레이리스트 밖으로 나가지 않게)
   { const ids = Array.from({ length: 250 }, (_, i) => `spotify:track:${i + 1}`), plays = () => log.filter((r) => r.k === 'PUT /me/player/play'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    routes['PUT /me/player/play'] = () => null; routes['GET /me/player'] = playing(1); const n0 = plays().length;
-    await p.playSorted('abc', ids);
+    const alone = (n, x) => playing(n, { context: null, ...x }), start = async () => { await p.playSorted('abc', ids); p.chain.until = 0; }; // 곡만 따로 틀면 context가 없다. until = 0: 튼 지 3초가 지난 것으로 친다
+    routes['PUT /me/player/play'] = () => null; routes['GET /me/player'] = alone(1); let n0 = plays().length;
+    await start();
     const first = JSON.parse(plays().at(-1).body);
     assert.ok(plays().length === n0 + 1 && first.uris.length === 100 && first.uris[0] === ids[0] && first.uris[99] === ids[99], '처음 100곡을 넘긴다');
-    await p.apply(playing(10)); await wait(20);
+    await p.apply(alone(10)); await wait(20);
+    assert.equal(p.state().context.listId, 'abc', '어느 목록을 튼 것인지 알려 준다');
     assert.equal(plays().length, n0 + 1, '절반 전에는 그대로 둔다');
-    await p.apply(playing(60)); await wait(20);
+    await p.apply(alone(60)); await wait(20);
     const ext = JSON.parse(plays().at(-1).body);
     assert.ok(plays().length === n0 + 2 && ext.uris.length === 100 && ext.uris[0] === ids[59] && ext.uris[99] === ids[158] && ext.position_ms === 5000, '절반쯤 지나면 지금 곡부터 다음 100곡을 이어 붙인다: ' + JSON.stringify([ext.uris[0], ext.uris[99], ext.position_ms]));
-    await p.apply(playing(999)); await wait(20);
-    assert.ok(!p.chain, '목록에 없는 곡을 틀면 이어 붙이기를 멈춘다'); }
+    p.chain.until = 0; await p.apply(alone(999)); await wait(20);
+    assert.ok(!p.chain, '목록에 없는 곡을 틀면 이어 붙이기를 멈춘다');
+    // 이어 붙이면 안 되는 때: 듣던 것을 뺏거나 저절로 재생되지 않아야 한다
+    for (const [why, state, keep] of [['일시정지', { is_playing: false }, true], ['셔플', { shuffle_state: true }, true], ['다른 목록', { context: { uri: 'spotify:playlist:other' } }, false], ['앨범', { context: { uri: 'spotify:album:zz' } }, false]]) {
+      await start(); n0 = plays().length; await p.apply(alone(120, state)); await wait(20);
+      assert.ok(plays().length === n0 && !!p.chain === keep, why + ' 중에는 다시 틀지 않는다');
+    }
+    await p.playSorted('abc', ids); n0 = plays().length; await p.apply(playing(200)); await wait(20);
+    assert.ok(plays().length === n0 && p.chain, '방금 튼 직후 옛 곡이 와도 그 곡으로 되돌아가지 않는다');
+    await p.playSorted('abc', ids.slice(0, 10)); p.chain.until = 0; n0 = plays().length;
+    for (let n = 1; n <= 10; n++) await p.apply(alone(n));
+    await wait(20); assert.equal(plays().length, n0, '100곡까지는 다시 틀지 않는다'); p.chain = null; }
   // 다음 곡을 미리 알 수 있으면 응답을 기다리지 않고 화면부터 바꾼다
   { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let gate;
     p.chain = null; p.skipping = null;
@@ -105,11 +117,12 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     routes['POST /me/player/next'] = () => new Promise((r) => { gate = r; }); // 응답을 늦게 준다
     const done = p.next(); await wait(30);
     assert.equal(p.state().track.id, 'spotify:track:2', '응답이 오기 전에 다음 곡으로 바뀜');
+    const liked0 = routes['GET /me/library/contains']; p.s.liked = true; routes['GET /me/library/contains'] = [false];
     routes['GET /me/player'] = playing(1); // 아직 옛 곡이 오는 상태 → 화면을 되돌리지 않는다
     gate(null); await done; await wait(350);
     assert.equal(p.state().track.id, 'spotify:track:2', '옛 곡이 와도 되돌리지 않는다');
     routes['GET /me/player'] = playing(2); await wait(350);
-    assert.equal(p.state().track.id, 'spotify:track:2'); p.skipping = null; }
+    assert.equal(p.state().track.id, 'spotify:track:2'); assert.equal(p.state().liked, false, '미리 바꾼 곡의 좋아요도 새로 확인한다'); routes['GET /me/library/contains'] = liked0; p.skipping = null; }
   // 셔플 중에도 미리 받아 둔 대기열 덕분에 다음 곡으로 바로 바뀐다
   { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let gate;
     p.chain = null; p.skipping = null; p.cache.delete('t:abc');

@@ -46,7 +46,7 @@ class MockPlayer extends EventEmitter {
     return {
       ...this.s, demo: true, track, progressMs: this.position(), at: Date.now(),
       liked: this.list(LIKED).tracks.some((t) => t.id === track.id),
-      context: { listId: this.queue.listId, index: this.queue.index }
+      context: { listId: this.queue.listId || this.queue.from || null, index: this.queue.index }
     };
   }
   set(patch) {
@@ -92,7 +92,7 @@ class MockPlayer extends EventEmitter {
     const all = this.list(listId).tracks, tracks = (Array.isArray(ids) ? ids : []).map((id) => all.find((t) => t.id === id)).filter(Boolean);
     if (!tracks.length) return;
     this.remember();
-    this.queue = { listId: null, tracks, index: 0 }; // 곡만 따로 넘겨 튼 것이라 플레이리스트와는 이어지지 않는다
+    this.queue = { listId: null, from: listId, tracks, index: 0 }; // 곡만 따로 넘겨 튼 것이라 플레이리스트와는 이어지지 않는다
     this.set({ progressMs: 0, playing: true });
   }
   playList(listId, index = 0, _posMs) {
