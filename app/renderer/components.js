@@ -425,17 +425,16 @@
     const at = (i) => (bar ? lk.style : `${lk.style};top:${panTop}px;${pos[i]}`);
     const b = `gp mini-pan ${lk.cls}${o.panFlip ? ' flip-list' : ''}`;
     const one = 'min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
-    const rows = [{ id: 'queue', name: '재생 대기열', cover: 'c5', count: o.panList === 'queue' ? (o.panTracks || []).length : '' }, ...sortLists(o.lists, o.settings.listOrder)]; // 왼쪽 순서는 내 플레이리스트 화면과 같다
+    const rows = sortLists(o.lists, o.settings.listOrder); // 왼쪽 순서는 내 플레이리스트 화면과 같다
     const l = rows.find((x) => x.id === o.panList) || rows[0];
-    if (o.panList === 'queue') l.count = (o.panTracks || []).length;
-    // 곡 정렬: 대기열은 순서가 곧 의미라 그대로 두고, 나머지는 설정의 곡 정렬을 따른다. 버튼을 누르면 다음 기준으로 바뀐다
-    const queue = o.panList === 'queue', mode = queue ? 'default' : o.settings.trackSort, shown = sortTracks(o.panTracks || [], mode, o.panList === 'liked');
-    const chips = queue ? '' : `<div class="pan-chips" role="radiogroup" aria-label="곡 정렬">${TRACK_SORTS.map(([v, lb]) => `<button class="${v === mode ? 'sel' : ''}" role="radio" aria-checked="${v === mode}" data-act="set" data-name="trackSort" data-val="${v}">${lb}</button>`).join('')}</div>`;
+    // 곡 정렬: 설정의 곡 정렬(큰 화면과 같이 씀)을 따른다
+    const mode = o.settings.trackSort, shown = sortTracks(o.panTracks || [], mode, o.panList === 'liked');
+    const chips = `<div class="pan-chips" role="radiogroup" aria-label="곡 정렬">${TRACK_SORTS.map(([v, lb]) => `<button class="${v === mode ? 'sel' : ''}" role="radio" aria-checked="${v === mode}" data-act="set" data-name="trackSort" data-val="${v}">${lb}</button>`).join('')}</div>`;
     const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count}</span></span></button>`).join('')}</div></div>
     <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>${chips}
-      <div class="mini-wheel${queue ? '' : ' has-chips'}" data-wheel data-key="${esc(l.id)}">${shown.map(([t, i], k) => `
+      <div class="mini-wheel has-chips" data-wheel data-key="${esc(l.id)}">${shown.map(([t, i], k) => `
         <button class="mini-row${(bar ? o.track?.id === t.id : k === o.center) ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
           <span class="in" style="animation-delay:${Math.min(i, 7) * 30}ms"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:13px;font-weight:650"><span style="${one}">${esc(t.title)}</span>${badge(t)}</span>

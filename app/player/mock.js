@@ -138,7 +138,7 @@ class MockPlayer extends EventEmitter {
   playlists(trackId) {
     return this.lists.map((l) => ({ id: l.id, name: l.name, cover: l.cover, count: l.tracks.length, liked: l.id === LIKED, has: l.tracks.some((t) => t.id === trackId) }));
   }
-  playlistTracks(id) { return id === 'queue' ? this.queue.tracks.slice(this.queue.index) : this.list(id).tracks; }
+  playlistTracks(id) { return this.list(id).tracks; }
   recent() { return this.history.slice(0, 4); }
   async search(q) {
     await new Promise((r) => setTimeout(r, 250)); // 실제 검색처럼 잠깐 기다림

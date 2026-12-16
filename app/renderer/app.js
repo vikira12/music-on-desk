@@ -249,11 +249,13 @@
   async function openPan(listId) {
     const view = ui.view; // 불러오는 사이 화면이 바뀌면(커버를 눌러 접는 등) 열지 않는다
     if (!ui.lists) await loadLists();
-    const id = listId || 'queue'; // 처음엔 재생 대기열을 보여 준다
+    // 처음엔 지금 재생 중인 목록, 한 번 고른 뒤에는 다시 올려도 그 목록을 그대로 보여 준다
+    const has = (x) => x && ui.lists.some((l) => l.id === x), id = listId || (has(ui.panList) ? ui.panList : has(P.context?.listId) ? P.context.listId : ui.lists[0]?.id);
+    if (!id) return;
     const tracks = await call('playlistTracks', id).catch(() => []);
     if (ui.view !== view || !['mini', 'bar'].includes(view) || (listId && !ui.open)) return;
     ui.panFlip = !!listId && !ui.panFlip;
-    const shown = G.sortTracks(tracks, id === 'queue' ? 'default' : S.trackSort, id === 'liked'); // center는 화면에 보이는 순서의 번호
+    const shown = G.sortTracks(tracks, S.trackSort, id === 'liked'); // center는 화면에 보이는 순서의 번호
     Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, shown.findIndex(([t]) => t.id === P.track?.id)) });
     render();
     const wheel = stage.querySelector('[data-wheel]');
@@ -515,8 +517,8 @@
     logout: () => run('logout'),
     action: () => run({ login: 'login', nodevice: 'openApp' }[P.status] || 'retry'),
     'open-spotify': () => run('openTrack'),
-    'pan-list': (d) => { openPan(d.id); if (d.id !== 'queue') run('playList', d.id, 0); }, // 누르면 그 플레이리스트를 바로 재생
-    'pan-song': (d) => { if (ui.panList !== 'queue') run('playList', ui.panList, Number(d.i)); } // 대기열은 보기만 한다
+    'pan-list': (d) => { openPan(d.id); run('playList', d.id, 0); }, // 누르면 그 플레이리스트를 바로 재생
+    'pan-song': (d) => run('playList', ui.panList, Number(d.i))
   };
   stage.addEventListener('click', (e) => {
     if (dragged) { dragged = false; return; }

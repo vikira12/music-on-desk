@@ -97,8 +97,6 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
   assert.deepEqual((await p.playlistTracks('abc')).map((t) => t.addedAt > 0), [true, true]); assert.ok((await p.playlistTracks('abc'))[1].addedAt > (await p.playlistTracks('abc'))[0].addedAt, '담은 때(addedAt)를 읽는다');
   routes['GET /playlists/big/items'] = (l) => { const o = Number(l.q.offset || 0), n = Math.min(100, 650 - o); return { items: Array.from({ length: n }, (_, i) => ({ added_at: '2026-01-01T00:00:00Z', item: T(1000 + o + i) })), next: o + 100 < 650 ? `https://api.spotify.com/v1/playlists/big/items?offset=${o + 100}&limit=100` : null }; };
   assert.equal((await p.playlistTracks('big')).length, 650, '500곡이 넘는 목록도 끝까지 읽는다');
-  routes['GET /me/player/queue'] = { currently_playing: T(1), queue: [T(2), null, T(3)] };
-  assert.deepEqual((await p.playlistTracks('queue')).map((t) => t.id), [1, 2, 3].map((n) => 'spotify:track:' + n), '재생 대기열: 지금 곡 + 다음 곡');
   p.tokens.expires = 0; routes['POST /api/token'] = () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });
   await assert.rejects(p.search('a'), /다시 로그인/);
   assert.ok(p.state().status === 'login' && saved === null);

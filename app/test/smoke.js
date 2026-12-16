@@ -260,12 +260,12 @@ async function main() {
   ok('초소형 배경이 바와 같음', !(await js(`getComputedStyle(document.querySelector('.mini.tile')).backgroundColor`)).startsWith('rgba(245'));
   await move('[data-mini]'); await wait(700);
   ok('마우스를 올리면 목록 두 개', (await js(`document.querySelectorAll('.mini-pan').length`)) === 2);
-  ok('처음엔 재생 대기열', (await js(`document.querySelector('.mini-pan.left .mini-row')?.dataset.id`)) === 'queue' && (await has('.mini-pan.left .mini-row.ctr[data-id="queue"]')));
+  ok('처음엔 지금 재생 중인 목록', (await has('.mini-pan.left .mini-row.ctr')) && (await has('.mini-pan.right .mini-row')));
   await shot('14-mini-panels');
   // 왼쪽 순서는 내 플레이리스트 화면과 같고(끌어서 정한 순서), 누르면 바로 재생된다
   const leftIds = await js(`[...document.querySelectorAll('.mini-pan.left .mini-row')].map((e) => e.dataset.id)`);
-  ok('왼쪽 첫 줄은 재생 대기열, 다음은 좋아요 목록', leftIds[0] === 'queue' && leftIds[1] === 'liked', leftIds.join(','));
-  ok('왼쪽 순서가 끌어서 정한 순서와 같음', leftIds.slice(2, 2 + ctx.settings.listOrder.length).join() === ctx.settings.listOrder.join(), leftIds.join() + ' / ' + ctx.settings.listOrder.join()); // 그 뒤에 만든 새 목록은 맨 뒤에 붙는다
+  ok('왼쪽 첫 줄은 좋아요 목록', leftIds[0] === 'liked', leftIds.join(','));
+  ok('왼쪽 순서가 끌어서 정한 순서와 같음', leftIds.slice(1, 1 + ctx.settings.listOrder.length).join() === ctx.settings.listOrder.join(), leftIds.join() + ' / ' + ctx.settings.listOrder.join()); // 그 뒤에 만든 새 목록은 맨 뒤에 붙는다
   await click('[data-act="pan-list"][data-id="drive"]', 400);
   ok('왼쪽 목록을 누르면 바로 재생', p.queue.listId === 'drive' && p.queue.index === 0, JSON.stringify({ listId: p.queue.listId, index: p.queue.index }));
   await click('[data-act="pan-song"][data-i="0"]', 400);
@@ -277,6 +277,11 @@ async function main() {
   await click('.mini-pan.right .pan-chips [data-val="recent"]', 400);
   ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-chips .sel')) === '최신' && (await rowTitles()).join() === [...t0].reverse().join(), (await rowTitles()).join());
   await shot('14c-mini-chips');
+  // 마우스를 내렸다가 다시 올려도 방금 고른 플레이리스트와 정렬이 그대로여야 한다
+  const picked = await text('.mini-pan.left .mini-row.ctr .in > span:first-child');
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
+  await move('[data-mini]'); await wait(700);
+  ok('다시 올려도 고른 플레이리스트·정렬 유지', picked && (await text('.mini-pan.right .mini-pan-head span')) === picked && (await text('.mini-pan.right .pan-chips .sel')) === '최신', `${picked} / ${await text('.mini-pan.right .mini-pan-head span')} / ${await text('.mini-pan.right .pan-chips .sel')}`);
   await js(`window.gyeot.ui('set', 'trackSort', 'default')`); await wait(300);
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('벗어나면 목록 닫힘', !(await has('.mini-pan')));
