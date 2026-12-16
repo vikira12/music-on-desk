@@ -2,7 +2,7 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
-## 다음 버전 (아직 배포 파일 없음)
+## [0.3.0](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.0)
 
 2026-12-16 ~ 12-17 · [yunho09](https://github.com/yunho09) · [PR #1](https://github.com/vikira12/music-on-desk/pull/1), [PR #2](https://github.com/vikira12/music-on-desk/pull/2), [PR #3](https://github.com/vikira12/music-on-desk/pull/3), [PR #4](https://github.com/vikira12/music-on-desk/pull/4)
 
@@ -33,7 +33,7 @@
 - Linux(GNOME): 플레이어를 상단 패널 위, 화면 맨 위까지 올릴 수 있습니다.
 - 로그인이 풀리는 경우를 줄이려고 로그인 갱신과 저장 방식을 보강하고, 풀린 이유를 로그에 남깁니다. 원인은 아직 확정하지 못했습니다. (PR #2)
 
-### 병합 후 다듬음 ([vikira12](https://github.com/vikira12))
+### 다듬음 ([vikira12](https://github.com/vikira12))
 
 - 작은 바에 마우스를 올렸을 때 곡명과 가수 이름이 덜 잘리도록 버튼 간격을 줄였습니다.
 - 목록에 보이는 순서가 실제 재생 순서와 다를 때는 「다음 재생」 대신 「이 목록의 다른 곡」이라고 표시합니다.

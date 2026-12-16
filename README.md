@@ -6,7 +6,7 @@
 
 - 초소형, 작은 바, 큰 카드 세 가지 크기와 LP·글래스·미니멀 스타일
 - 재생, 검색, 좋아요, 플레이리스트 만들기·삭제, 곡 추가·빼기
-- 플레이리스트 안 곡 정렬, 끌어서 플레이리스트 순서 바꾸기 (다음 버전, 지금은 소스로 실행할 때만)
+- 플레이리스트 안 곡 정렬과 정렬한 순서대로 재생, 끌어서 플레이리스트 순서 바꾸기
 - 멜론 곡 목록을 붙여넣어 Spotify 플레이리스트로 옮기기
 - 구독료 비교와 결제일 알림
 - 다른 앱을 쓰는 중에도 되는 단축키
@@ -16,7 +16,7 @@
 | 운영체제 | 파일 | 상태 |
 |---|---|---|
 | **Windows 11** | [`music-on-desk-…-windows-x64.zip`](https://github.com/vikira12/music-on-desk/releases/latest) | 사용 중 |
-| **Ubuntu** | [`music-on-desk-…-linux-x64.tar.gz`](https://github.com/vikira12/music-on-desk/releases/latest) | 시험 중 (WSL에서만 확인, 실제 GNOME 데스크톱은 미확인) |
+| **Ubuntu** | [`music-on-desk-…-linux-x64.tar.gz`](https://github.com/vikira12/music-on-desk/releases/latest) | 시험 중 (Ubuntu 24 GNOME X11에서 써 봄) |
 
 Spotify **Premium** 계정과 Spotify 앱이 필요합니다.
 
