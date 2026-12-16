@@ -135,6 +135,8 @@ function createWindow() {
   win = new BrowserWindow({
     ...layout.WIN, show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
     hasShadow: false, skipTaskbar: true, focusable: LINUX, alwaysOnTop: settings.onTop, title: NAME,
+    // 리눅스(GNOME)는 일반 창을 상단 패널 아래로 밀어 넣으므로, 패널 위까지 올라가도록 dock 유형으로 만든다
+    ...(LINUX ? { type: 'dock' } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
