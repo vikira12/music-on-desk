@@ -273,6 +273,12 @@ async function main() {
   ok('마우스를 올리면 목록 두 개', (await js(`document.querySelectorAll('.mini-pan').length`)) === 2);
   ok('처음엔 재생 대기열', (await js(`document.querySelector('.mini-pan.left .mini-row')?.dataset.id`)) === 'queue' && (await has('.mini-pan.left .mini-row.ctr[data-id="queue"]')));
   await shot('14-mini-panels');
+  // 왼쪽 머리의 정렬 버튼: 누르면 다음 기준(이름순)으로 바뀌고 목록 순서도 따라 바뀐다
+  ok('초소형: 플레이리스트 정렬 버튼', (await text('.mini-pan.left .pan-sort')) === '기본', await text('.mini-pan.left .pan-sort'));
+  await click('.mini-pan.left .pan-sort', 400);
+  const leftNames = await js(`[...document.querySelectorAll('.mini-pan.left .mini-row .in > span:first-child')].map((e) => e.textContent).slice(2)`);
+  ok('초소형: 플레이리스트 이름순', (await text('.mini-pan.left .pan-sort')) === '이름순' && leftNames.every((n, i, a) => !i || a[i - 1].localeCompare(n, 'ko', { numeric: true, sensitivity: 'base' }) <= 0), leftNames.join(','));
+  await js(`window.gyeot.ui('set', 'listSort', 'spotify')`); await wait(300);
   // 왼쪽 순서는 내 플레이리스트 화면의 정렬과 같고, 누르면 바로 재생된다
   const leftIds = await js(`[...document.querySelectorAll('.mini-pan.left .mini-row')].map((e) => e.dataset.id)`);
   ok('왼쪽 첫 줄은 재생 대기열, 다음은 좋아요 목록', leftIds[0] === 'queue' && leftIds[1] === 'liked', leftIds.join(','));
@@ -281,9 +287,9 @@ async function main() {
   await click('[data-act="pan-song"][data-i="0"]', 400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
   // 초소형 오른쪽 목록의 곡 정렬 버튼: 누를 때마다 다음 기준으로 바뀐다
-  ok('초소형: 곡 정렬 버튼', (await text('.pan-sort')) === '기본순', await text('.pan-sort'));
-  await click('.pan-sort', 400);
-  ok('초소형: 최신순으로 바뀜', (await text('.pan-sort')) === '최신순' && (await has('.mini-pan.right .mini-row')), await text('.pan-sort'));
+  ok('초소형: 곡 정렬 버튼', (await text('.mini-pan.right .pan-sort')) === '기본순', await text('.mini-pan.right .pan-sort'));
+  await click('.mini-pan.right .pan-sort', 400);
+  ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-sort')) === '최신순' && (await has('.mini-pan.right .mini-row')), await text('.mini-pan.right .pan-sort'));
   await js(`window.gyeot.ui('set', 'trackSort', 'default')`); await wait(300);
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('벗어나면 목록 닫힘', !(await has('.mini-pan')));

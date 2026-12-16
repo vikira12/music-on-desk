@@ -435,7 +435,9 @@
     const queue = o.panList === 'queue', mode = queue ? 'default' : o.settings.trackSort, shown = sortTracks(o.panTracks || [], mode);
     const at2 = TRACK_SORTS.findIndex(([v]) => v === mode), next = TRACK_SORTS[(at2 + 1) % TRACK_SORTS.length][0];
     const sortBtn = queue ? '' : `<button class="pan-sort" data-act="set" data-name="trackSort" data-val="${next}" aria-label="곡 정렬: ${TRACK_SORTS[at2][1]}. 누르면 다음 기준" title="곡 정렬 바꾸기">${TRACK_SORTS[at2][1]}순</button>`;
-    const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
+    const ls = SORTS.findIndex(([v]) => v === o.settings.listSort), lsNow = SORTS[Math.max(0, ls)], lsNext = SORTS[(Math.max(0, ls) + 1) % SORTS.length][0];
+    const listSortBtn = `<button class="pan-sort" data-act="set" data-name="listSort" data-val="${lsNext}" aria-label="플레이리스트 정렬: ${lsNow[1]}. 누르면 다음 기준" title="플레이리스트 정렬 바꾸기">${lsNow[1]}</button>`;
+    const html = `<div class="${b} left" style="${at(0)}"><div style="display:flex;align-items:center;gap:6px;margin:4px 4px 6px 8px"><span class="cap" style="flex:1">플레이리스트</span>${listSortBtn}</div><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count}</span></span></button>`).join('')}</div></div>
     <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span>${sortBtn}<span class="cap">곡 ${l.count}개</span>${LOGO}</div>
