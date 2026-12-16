@@ -150,7 +150,11 @@ function setShape(rects) {
   const z = scale(), list = rects.slice(0, 20).map((r) => ({ x: Math.max(0, Math.floor(r.x * z)), y: Math.max(0, Math.floor(r.y * z)), width: Math.ceil(r.width * z), height: Math.ceil(r.height * z) })).filter((r) => r.width > 0 && r.height > 0);
   if (list.length) win.setShape(list);
 }
-function applyOnTop() { win.setAlwaysOnTop(settings.onTop, 'screen-saver'); }
+function applyOnTop() {
+  win.setAlwaysOnTop(settings.onTop, 'screen-saver');
+  // 리눅스는 워크스페이스를 옮겨도 창이 따라오게 한다 (창이 뜬 뒤에도 다시 적용해야 한다)
+  if (LINUX) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+}
 // 리눅스는 창이 실제로 뜬 뒤에 설정해야 적용된다
 function topAfterShow() { if (LINUX) for (const ms of [200, 1000]) setTimeout(() => !win.isDestroyed() && applyOnTop(), ms); }
 function showWindow() { player.visible = true; player.poll?.(); win.showInactive(); topAfterShow(); win.moveTop(); send('visible', true); }
