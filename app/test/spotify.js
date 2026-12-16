@@ -93,6 +93,8 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
   await assert.rejects(p.playTrack('spotify:track:1'), /Premium/);
 
   // 갱신 토큰이 만료되면 로그인 화면으로
+  routes['GET /playlists/abc/items'] = { items: [{ added_at: '2026-01-01T00:00:00Z', item: T(1) }, { added_at: '2026-03-01T00:00:00Z', item: T(2) }] }; p.cache.delete('t:abc');
+  assert.deepEqual((await p.playlistTracks('abc')).map((t) => t.addedAt > 0), [true, true]); assert.ok((await p.playlistTracks('abc'))[1].addedAt > (await p.playlistTracks('abc'))[0].addedAt, '담은 때(addedAt)를 읽는다');
   routes['GET /me/player/queue'] = { currently_playing: T(1), queue: [T(2), null, T(3)] };
   assert.deepEqual((await p.playlistTracks('queue')).map((t) => t.id), [1, 2, 3].map((n) => 'spotify:track:' + n), '재생 대기열: 지금 곡 + 다음 곡');
   p.tokens.expires = 0; routes['POST /api/token'] = () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });

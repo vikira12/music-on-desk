@@ -139,6 +139,8 @@ async function main() {
   await click('[data-act="set"][data-name="trackSort"][data-val="title"]', 400);
   const sortedTitles = await titles();
   ok('곡 제목순 정렬', sortedTitles.length === orig.length && sortedTitles.every((n, i, a) => !i || a[i - 1].localeCompare(n, 'ko', { numeric: true, sensitivity: 'base' }) <= 0), sortedTitles.join(','));
+  await click('[data-act="set"][data-name="trackSort"][data-val="recent"]', 400);
+  ok('곡 최신순 정렬', (await titles()).join() === [...orig].reverse().join(), (await titles()).join());
   await click('[data-act="set"][data-name="trackSort"][data-val="default"]', 400);
   ok('곡 기본 순서로 되돌림', (await titles()).join() === orig.join());
   await click('[role="button"][data-i="3"] .meta', 300);
@@ -278,6 +280,11 @@ async function main() {
   ok('왼쪽 목록을 누르면 바로 재생', p.queue.listId === 'drive' && p.queue.index === 0, JSON.stringify({ listId: p.queue.listId, index: p.queue.index }));
   await click('[data-act="pan-song"][data-i="0"]', 400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
+  // 초소형 오른쪽 목록의 곡 정렬 버튼: 누를 때마다 다음 기준으로 바뀐다
+  ok('초소형: 곡 정렬 버튼', (await text('.pan-sort')) === '기본순', await text('.pan-sort'));
+  await click('.pan-sort', 400);
+  ok('초소형: 최신순으로 바뀜', (await text('.pan-sort')) === '최신순' && (await has('.mini-pan.right .mini-row')), await text('.pan-sort'));
+  await js(`window.gyeot.ui('set', 'trackSort', 'default')`); await wait(300);
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('벗어나면 목록 닫힘', !(await has('.mini-pan')));
   await click('[data-mini]', 800); ok('초소형 눌러 펼치기', await has('.bar'));

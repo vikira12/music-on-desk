@@ -331,7 +331,8 @@ class SpotifyPlayer extends EventEmitter {
     if (id === QUEUE) return this.upNext();
     const load = async () => {
       const rows = await this.pages(id === LIKED ? '/me/tracks?limit=50' : `/playlists/${id}/items?limit=100`, max);
-      return rows.filter((r) => !r.is_local).map((r) => this.know(toTrack(r.item || r.track))).filter(Boolean);
+      // added_at(담은 때)을 같이 들고 있어야 '최신순'으로 정렬할 수 있다
+      return rows.filter((r) => !r.is_local).map((r) => { const t = toTrack(r.item || r.track); return t && this.know({ ...t, addedAt: Date.parse(r.added_at) || 0 }); }).filter(Boolean);
     };
     return max === MAX_TRACKS ? this.cached('t:' + id, 300000, load) : load();
   }

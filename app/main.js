@@ -22,7 +22,7 @@ const VALID = {
   skin: (v) => ['vinyl', 'glass', 'mono'].includes(v), mode: (v) => ['system', 'light', 'dark'].includes(v),
   shape: (v) => ['tile', 'lp'].includes(v), size: (v) => v in SCALES, alpha: (v) => v >= 40 && v <= 100,
   onTop: (v) => typeof v === 'boolean', listSort: (v) => ['spotify', 'name', 'count', 'custom'].includes(v),
-  trackSort: (v) => ['default', 'title', 'artist', 'length'].includes(v),
+  trackSort: (v) => ['default', 'recent', 'title', 'artist', 'length'].includes(v),
   listOrder: (v) => Array.isArray(v) && v.length <= 1000 && v.every((x) => typeof x === 'string' && x.length <= 64), view: (v) => ['mini', 'bar'].includes(v),
   recentSearches: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
   drafts: (v) => Array.isArray(v) && v.every((d) => typeof d.name === 'string' && Array.isArray(d.songs)),

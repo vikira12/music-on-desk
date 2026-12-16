@@ -253,7 +253,8 @@
     const tracks = await call('playlistTracks', id).catch(() => []);
     if (ui.view !== view || !['mini', 'bar'].includes(view) || (listId && !ui.open)) return;
     ui.panFlip = !!listId && !ui.panFlip;
-    Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, tracks.findIndex((t) => t.id === P.track?.id)) });
+    const shown = G.sortTracks(tracks, id === 'queue' ? 'default' : S.trackSort); // center는 화면에 보이는 순서의 번호
+    Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, shown.findIndex(([t]) => t.id === P.track?.id)) });
     render();
     const wheel = stage.querySelector('[data-wheel]');
     if (wheel) wheel.scrollTop = ui.view === 'bar' ? Math.max(0, (ui.center - 1) * 44) : ui.center * 44;

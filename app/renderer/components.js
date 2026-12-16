@@ -224,11 +224,12 @@
   const segBar = (label, key, cur, list) => `<div class="set-row" style="min-height:36px;padding:0 8px"><span class="lbl">정렬</span><div class="seg" role="radiogroup" aria-label="${label}">${list.map(([v, l]) => `<button class="${v === cur ? 'sel' : ''}" role="radio" aria-checked="${v === cur}" data-act="set" data-name="${key}" data-val="${v}">${l}</button>`).join('')}</div></div>`;
   const sortBar = (cur) => segBar('플레이리스트 정렬', 'listSort', cur, SORTS);
   /* 플레이리스트 안의 곡 정렬. 원래 번호(i)를 같이 들고 다녀서 재생·빼기는 원래 자리 기준으로 동작한다 */
-  const TRACK_SORTS = [['default', '기본'], ['title', '제목'], ['artist', '가수'], ['length', '길이']];
+  const TRACK_SORTS = [['default', '기본'], ['recent', '최신'], ['title', '제목'], ['artist', '가수'], ['length', '길이']];
   const byText = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true, sensitivity: 'base' });
   const sortTracks = (ts, mode) => {
     const rows = ts.map((t, i) => [t, i]);
-    if (mode === 'title') rows.sort((a, b) => byText(a[0].title, b[0].title));
+    if (mode === 'recent') rows.sort((a, b) => (b[0].addedAt || 0) - (a[0].addedAt || 0)); // 나중에 담은 곡이 위로 (담은 때를 모르면 뒤로)
+    else if (mode === 'title') rows.sort((a, b) => byText(a[0].title, b[0].title));
     else if (mode === 'artist') rows.sort((a, b) => byText(a[0].artist, b[0].artist) || byText(a[0].title, b[0].title));
     else if (mode === 'length') rows.sort((a, b) => a[0].durationMs - b[0].durationMs);
     return rows;
@@ -430,12 +431,16 @@
     const rows = [{ id: 'queue', name: '재생 대기열', cover: 'c5', count: o.panList === 'queue' ? (o.panTracks || []).length : '' }, ...sortLists(o.lists, o.settings.listSort, o.settings.listOrder)]; // 왼쪽 순서는 내 플레이리스트 화면과 같다
     const l = rows.find((x) => x.id === o.panList) || rows[0];
     if (o.panList === 'queue') l.count = (o.panTracks || []).length;
+    // 곡 정렬: 대기열은 순서가 곧 의미라 그대로 두고, 나머지는 설정의 곡 정렬을 따른다. 버튼을 누르면 다음 기준으로 바뀐다
+    const queue = o.panList === 'queue', mode = queue ? 'default' : o.settings.trackSort, shown = sortTracks(o.panTracks || [], mode);
+    const at2 = TRACK_SORTS.findIndex(([v]) => v === mode), next = TRACK_SORTS[(at2 + 1) % TRACK_SORTS.length][0];
+    const sortBtn = queue ? '' : `<button class="pan-sort" data-act="set" data-name="trackSort" data-val="${next}" aria-label="곡 정렬: ${TRACK_SORTS[at2][1]}. 누르면 다음 기준" title="곡 정렬 바꾸기">${TRACK_SORTS[at2][1]}순</button>`;
     const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count}</span></span></button>`).join('')}</div></div>
-    <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>
-      <div class="mini-wheel" data-wheel data-key="${esc(l.id)}">${(o.panTracks || []).map((t, i) => `
-        <button class="mini-row${(bar ? o.track?.id === t.id : i === o.center) ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
+    <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span>${sortBtn}<span class="cap">곡 ${l.count}개</span>${LOGO}</div>
+      <div class="mini-wheel" data-wheel data-key="${esc(l.id)}">${shown.map(([t, i], k) => `
+        <button class="mini-row${(bar ? o.track?.id === t.id : k === o.center) ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
           <span class="in" style="animation-delay:${Math.min(i, 7) * 30}ms"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:13px;font-weight:650"><span style="${one}">${esc(t.title)}</span>${badge(t)}</span>
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:11px;color:var(--text-3)">${eq(o.playing && o.track?.id === t.id, ' style="height:9px;width:11px"')}<span style="${one}">${esc(t.artist)}</span></span>
@@ -452,5 +457,5 @@
 
   // 가져온 목록으로 이미 만든 플레이리스트. 예전에 만든 것은 이름으로 찾는다
   const madeList = (lists, d) => (lists || []).find((l) => l.id === d.listId) || (lists || []).find((l) => !l.liked && l.own !== false && l.name === d.name.trim());
-  global.Gyeotnun = { madeList, I, fmt, miniBar, card, lists, tracks, add, search, settings, imports, draft, subs, sub, mini, miniPanels, morphing };
+  global.Gyeotnun = { madeList, I, fmt, miniBar, card, lists, tracks, add, search, settings, imports, draft, subs, sub, mini, miniPanels, morphing, sortTracks };
 })(window);
