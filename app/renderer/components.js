@@ -221,7 +221,18 @@
     else if (mode === 'custom') { const at = (l) => { const i = order.indexOf(l.id); return i < 0 ? order.length : i; }; rest.sort((a, b) => at(a) - at(b)); } // 순서에 없는 새 목록은 뒤에 (sort는 안정 정렬)
     return [...head, ...rest];
   };
-  const sortBar = (cur) => `<div class="set-row" style="min-height:36px;padding:0 8px"><span class="lbl">정렬</span><div class="seg" role="radiogroup" aria-label="플레이리스트 정렬">${SORTS.map(([v, l]) => `<button class="${v === cur ? 'sel' : ''}" role="radio" aria-checked="${v === cur}" data-act="set" data-name="listSort" data-val="${v}">${l}</button>`).join('')}</div></div>`;
+  const segBar = (label, key, cur, list) => `<div class="set-row" style="min-height:36px;padding:0 8px"><span class="lbl">정렬</span><div class="seg" role="radiogroup" aria-label="${label}">${list.map(([v, l]) => `<button class="${v === cur ? 'sel' : ''}" role="radio" aria-checked="${v === cur}" data-act="set" data-name="${key}" data-val="${v}">${l}</button>`).join('')}</div></div>`;
+  const sortBar = (cur) => segBar('플레이리스트 정렬', 'listSort', cur, SORTS);
+  /* 플레이리스트 안의 곡 정렬. 원래 번호(i)를 같이 들고 다녀서 재생·빼기는 원래 자리 기준으로 동작한다 */
+  const TRACK_SORTS = [['default', '기본'], ['title', '제목'], ['artist', '가수'], ['length', '길이']];
+  const byText = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true, sensitivity: 'base' });
+  const sortTracks = (ts, mode) => {
+    const rows = ts.map((t, i) => [t, i]);
+    if (mode === 'title') rows.sort((a, b) => byText(a[0].title, b[0].title));
+    else if (mode === 'artist') rows.sort((a, b) => byText(a[0].artist, b[0].artist) || byText(a[0].title, b[0].title));
+    else if (mode === 'length') rows.sort((a, b) => a[0].durationMs - b[0].durationMs);
+    return rows;
+  };
   function lists(o) {
     const rows = !o.lists ? skeletonRows : `<p class="sec-label">내 플레이리스트 · ${o.lists.length}개 · 끌어서 순서 바꾸기</p>` + sortBar(o.settings.listSort) + sortLists(o.lists, o.settings.listSort, o.settings.listOrder).map((l) => (o.confirm === l.id ? `
       <div class="row is-hover" style="cursor:default" data-key="del-${esc(l.id)}"><div class="meta"><div class="title txt"><span class="title-text">${esc(l.name)}</span></div><div class="sub txt"><span>삭제할까요?</span></div></div>
@@ -237,7 +248,7 @@
     const l = o.list, ts = o.tracks;
     const min = ts ? Math.round(ts.reduce((s, t) => s + t.durationMs, 0) / 60000) : 0;
     const len = min >= 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min}분`;
-    const rows = !ts ? skeletonRows : !ts.length ? '<p class="p-note">아직 담긴 곡이 없어요.<br>위의 + 버튼으로 곡을 담아 보세요.</p>' : ts.map((t, i) => {
+    const rows = !ts ? skeletonRows : !ts.length ? '<p class="p-note">아직 담긴 곡이 없어요.<br>위의 + 버튼으로 곡을 담아 보세요.</p>' : sortTracks(ts, o.settings.trackSort).map(([t, i]) => {
       const now = o.track?.id === t.id;
       return `
       <div class="row${now ? ' is-current' : ''}" role="button" data-act="track-play" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}${songMeta(t, eq(now && o.playing))}
@@ -249,7 +260,7 @@
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div class="title txt" style="font-size:16px"><span class="title-text">${esc(l.name)}</span></div><div class="cap txt">곡 ${Math.max(l.count, ts?.length || 0)}개${ts && ts.length >= l.count && ts.length ? ' · ' + len : ''}</div></div>
           ${l.own === false ? '' : `<button class="ib" data-act="track-add" aria-label="이 목록에 곡 추가" title="곡 추가">${I.newItem}</button>`}
           <button class="ib play" data-act="track-play" data-i="0" ${ts?.length ? '' : 'disabled'} aria-label="이 플레이리스트 재생">${I.play}</button>
-        </div>${rows}</div>`);
+        </div>${ts && ts.length > 1 ? segBar('곡 정렬', 'trackSort', o.settings.trackSort, TRACK_SORTS) : ''}${rows}</div>`);
   }
   function add(o) {
     const t = o.target, f = o.filter.trim();
@@ -416,7 +427,7 @@
     const at = (i) => (bar ? lk.style : `${lk.style};top:${panTop}px;${pos[i]}`);
     const b = `gp mini-pan ${lk.cls}${o.panFlip ? ' flip-list' : ''}`;
     const one = 'min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
-    const rows = [{ id: 'queue', name: '재생 대기열', cover: 'c5', count: o.panList === 'queue' ? (o.panTracks || []).length : '' }, ...o.lists];
+    const rows = [{ id: 'queue', name: '재생 대기열', cover: 'c5', count: o.panList === 'queue' ? (o.panTracks || []).length : '' }, ...sortLists(o.lists, o.settings.listSort, o.settings.listOrder)]; // 왼쪽 순서는 내 플레이리스트 화면과 같다
     const l = rows.find((x) => x.id === o.panList) || rows[0];
     if (o.panList === 'queue') l.count = (o.panTracks || []).length;
     const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
@@ -424,7 +435,7 @@
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count}</span></span></button>`).join('')}</div></div>
     <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700">${esc(l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>
       <div class="mini-wheel" data-wheel data-key="${esc(l.id)}">${(o.panTracks || []).map((t, i) => `
-        <button class="mini-row${i === o.center ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
+        <button class="mini-row${(bar ? o.track?.id === t.id : i === o.center) ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
           <span class="in" style="animation-delay:${Math.min(i, 7) * 30}ms"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:13px;font-weight:650"><span style="${one}">${esc(t.title)}</span>${badge(t)}</span>
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:11px;color:var(--text-3)">${eq(o.playing && o.track?.id === t.id, ' style="height:9px;width:11px"')}<span style="${one}">${esc(t.artist)}</span></span>

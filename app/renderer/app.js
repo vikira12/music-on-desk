@@ -256,10 +256,10 @@
     Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, tracks.findIndex((t) => t.id === P.track?.id)) });
     render();
     const wheel = stage.querySelector('[data-wheel]');
-    if (wheel) wheel.scrollTop = ui.center * 44;
+    if (wheel) wheel.scrollTop = ui.view === 'bar' ? Math.max(0, (ui.center - 1) * 44) : ui.center * 44;
   }
   stage.addEventListener('scroll', (e) => {
-    if (!e.target.matches?.('[data-wheel]')) return;
+    if (!e.target.matches?.('[data-wheel]') || e.target.closest('.bar-pan')) return;
     const c = Math.round(e.target.scrollTop / 44);
     if (c === ui.center) return;
     ui.center = c;
@@ -514,7 +514,7 @@
     logout: () => run('logout'),
     action: () => run({ login: 'login', nodevice: 'openApp' }[P.status] || 'retry'),
     'open-spotify': () => run('openTrack'),
-    'pan-list': (d) => openPan(d.id),
+    'pan-list': (d) => { openPan(d.id); if (d.id !== 'queue') run('playList', d.id, 0); }, // 누르면 그 플레이리스트를 바로 재생
     'pan-song': (d) => { if (ui.panList !== 'queue') run('playList', ui.panList, Number(d.i)); } // 대기열은 보기만 한다
   };
   stage.addEventListener('click', (e) => {

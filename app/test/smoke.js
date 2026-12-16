@@ -133,6 +133,14 @@ async function main() {
   await shot('05-lists');
   await click('[data-id="summer"]', 500);
   ok('곡 목록', (await text('h2')) === '2026 여름' && (await js(`document.querySelectorAll('[role="button"].row').length`)) === 5);
+  // 곡 정렬: 제목순으로 바꿔도 누른 곡이 원래 번호로 재생된다
+  const titles = () => js(`[...document.querySelectorAll('[role="button"].row .title-text')].map((e) => e.textContent)`);
+  const orig = await titles();
+  await click('[data-act="set"][data-name="trackSort"][data-val="title"]', 400);
+  const sortedTitles = await titles();
+  ok('곡 제목순 정렬', sortedTitles.length === orig.length && sortedTitles.every((n, i, a) => !i || a[i - 1].localeCompare(n, 'ko', { numeric: true, sensitivity: 'base' }) <= 0), sortedTitles.join(','));
+  await click('[data-act="set"][data-name="trackSort"][data-val="default"]', 400);
+  ok('곡 기본 순서로 되돌림', (await titles()).join() === orig.join());
   await click('[role="button"][data-i="3"] .meta', 300);
   ok('곡 눌러 재생', p.track.title.startsWith('우리가 처음') && (await has('.row.is-current')));
   await shot('06-tracks');
@@ -263,7 +271,11 @@ async function main() {
   ok('마우스를 올리면 목록 두 개', (await js(`document.querySelectorAll('.mini-pan').length`)) === 2);
   ok('처음엔 재생 대기열', (await js(`document.querySelector('.mini-pan.left .mini-row')?.dataset.id`)) === 'queue' && (await has('.mini-pan.left .mini-row.ctr[data-id="queue"]')));
   await shot('14-mini-panels');
+  // 왼쪽 순서는 내 플레이리스트 화면의 정렬과 같고, 누르면 바로 재생된다
+  const leftIds = await js(`[...document.querySelectorAll('.mini-pan.left .mini-row')].map((e) => e.dataset.id)`);
+  ok('왼쪽 첫 줄은 재생 대기열, 다음은 좋아요 목록', leftIds[0] === 'queue' && leftIds[1] === 'liked', leftIds.join(','));
   await click('[data-act="pan-list"][data-id="drive"]', 400);
+  ok('왼쪽 목록을 누르면 바로 재생', p.queue.listId === 'drive' && p.queue.index === 0, JSON.stringify({ listId: p.queue.listId, index: p.queue.index }));
   await click('[data-act="pan-song"][data-i="0"]', 400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
