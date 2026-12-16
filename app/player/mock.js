@@ -88,7 +88,14 @@ class MockPlayer extends EventEmitter {
   repeat(mode) { this.set({ repeat: mode }); }
   volume(v) { this.set({ volume: Math.max(0, Math.min(100, Math.round(v))), muted: false }); }
   mute(on) { this.set({ muted: !!on }); }
-  playList(listId, index = 0) {
+  playSorted(listId, ids, _posMs) {
+    const all = this.list(listId).tracks, tracks = (Array.isArray(ids) ? ids : []).map((id) => all.find((t) => t.id === id)).filter(Boolean);
+    if (!tracks.length) return;
+    this.remember();
+    this.queue = { listId: null, tracks, index: 0 }; // 곡만 따로 넘겨 튼 것이라 플레이리스트와는 이어지지 않는다
+    this.set({ progressMs: 0, playing: true });
+  }
+  playList(listId, index = 0, _posMs) {
     const tracks = this.list(listId).tracks.slice();
     if (!tracks[index]) return;
     this.remember();
@@ -157,6 +164,6 @@ class MockPlayer extends EventEmitter {
 }
 
 // 화면에서 부를 수 있는 메서드
-MockPlayer.COMMANDS = ['toggle', 'next', 'prev', 'seek', 'shuffle', 'repeat', 'volume', 'mute', 'playList', 'playTrack', 'like', 'add', 'remove',
+MockPlayer.COMMANDS = ['toggle', 'next', 'prev', 'seek', 'shuffle', 'repeat', 'volume', 'mute', 'playList', 'playSorted', 'playTrack', 'like', 'add', 'remove',
   'createPlaylist', 'createWith', 'updateWith', 'deletePlaylist', 'restorePlaylist', 'playlists', 'playlistTracks', 'upNext', 'recent', 'search', 'login', 'logout', 'retry', 'openApp', 'openTrack'];
 module.exports = { MockPlayer };

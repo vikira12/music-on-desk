@@ -431,9 +431,16 @@
     // 곡 정렬: 설정의 곡 정렬(큰 화면과 같이 씀)을 따른다
     const canShuf = !!(o.shuffle && o.panOrder && o.panShuf), mode = o.panSort === 'shuffle' && canShuf ? 'shuffle' : o.settings.trackSort, all = o.panTracks || [], base = mode === 'shuffle' ? o.panShuf.map((i) => [all[i], i]).filter(([t]) => t) : sortTracks(all, mode, o.panList === 'liked');
     // Spotify 재생목록처럼: 지금 재생 중인 목록이면 고른 정렬 순서에서 지금 곡이 맨 위, 그 아래가 다음에 나올 곡
-    const cur = o.panOrder && mode !== 'shuffle' ? base.findIndex(([t]) => t.id === o.track?.id) : -1, shown = cur > 0 ? [...base.slice(cur), ...base.slice(0, cur)] : base, playing = o.panOrder && shown[0]?.[0].id === o.track?.id;
+    const cur = o.panOrder && mode !== 'shuffle' ? base.findIndex(([t]) => t.id === o.track?.id) : -1, playing = o.panOrder && (cur > 0 ? base[cur] : base[0])?.[0].id === o.track?.id;
+    let shown = cur > 0 ? [...base.slice(cur), ...base.slice(0, cur)] : base, real = false;
+    // Spotify가 실제로 이어 틀 곡(셔플·직접 넣은 대기열)이 알려져 있으면 그 곡들을 지금 곡 바로 아래에 올려, '다음 재생'과 넘겼을 때 나오는 곡이 같게 한다
+    const sortedMatch = !!(o.sortedPlay && o.sortedPlay.id === o.panList && o.sortedPlay.mode === mode); // 이 정렬 순서대로 따로 틀어 둔 경우
+    if (playing && mode !== 'shuffle' && !o.shuffle && (mode === 'default' || sortedMatch) && o.panReal?.for === o.track?.id) {
+      const byId = new Map(shown.slice(1).map((r) => [r[0].id, r])), q = [...new Set(o.panReal.ids.map((id) => byId.get(id)).filter(Boolean))];
+      if (q.length) { const used = new Set(q); shown = [shown[0], ...q, ...shown.slice(1).filter((r) => !used.has(r))]; real = true; }
+    }
     // Spotify는 원래 순서(셔플 중에는 셔플 순서)로 이어 튼다. 보이는 순서가 그와 다르면 '다음 재생'이라고 하지 않는다
-    const restLabel = mode === 'shuffle' || (mode === 'default' && !o.shuffle) ? '다음 재생' : '이 목록의 다른 곡';
+    const restLabel = real || mode === 'shuffle' || ((mode === 'default' || sortedMatch) && !o.shuffle) ? '다음 재생' : '이 목록의 다른 곡';
     const chips = `<div class="pan-chips" role="radiogroup" aria-label="곡 정렬">${[...TRACK_SORTS, ...(o.shuffle && o.panOrder ? [['shuffle', '셔플']] : [])].map(([v, lb]) => `<button class="${v === mode ? 'sel' : ''}" role="radio" aria-checked="${v === mode}" data-act="pan-sort" data-val="${v}">${lb}</button>`).join('')}</div>`;
     const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}

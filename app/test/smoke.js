@@ -266,8 +266,19 @@ async function main() {
   const leftIds = await js(`[...document.querySelectorAll('.mini-pan.left .mini-row')].map((e) => e.dataset.id)`);
   ok('왼쪽 첫 줄은 좋아요 목록', leftIds[0] === 'liked', leftIds.join(','));
   ok('왼쪽 순서가 끌어서 정한 순서와 같음', leftIds.slice(1, 1 + ctx.settings.listOrder.length).join() === ctx.settings.listOrder.join(), leftIds.join() + ' / ' + ctx.settings.listOrder.join()); // 그 뒤에 만든 새 목록은 맨 뒤에 붙는다
+  { const other = leftIds.find((id) => id !== 'liked' && id !== 'drive'), name = await js(`document.querySelector('.mini-pan.left [data-act="pan-list"][data-id="${other}"] .in > span:first-child').textContent`);
+    await js(`document.querySelector('.mini-pan.left [data-act="pan-list"][data-id="${other}"]').click()`); await wait(40);
+    ok('다른 플레이리스트를 누르면 곧바로 이름이 바뀜', (await text('.mini-pan.right .mini-pan-head span')) === name, await text('.mini-pan.right .mini-pan-head span') + ' / ' + name); }
   await click('[data-act="pan-list"][data-id="drive"]', 400);
   ok('왼쪽 목록을 누르면 바로 재생', p.queue.listId === 'drive' && p.queue.index === 0, JSON.stringify({ listId: p.queue.listId, index: p.queue.index }));
+  // 정렬을 바꿔 둔 채 다른 목록을 누르면, 보이는 순서(제목순)의 첫 곡부터 재생된다
+  { await js(`window.gyeot.ui('set', 'trackSort', 'title')`); await wait(300);
+    const other = leftIds.find((id) => id !== 'liked' && id !== 'drive');
+    await click(`[data-act="pan-list"][data-id="${other}"]`, 600);
+    const q = p.queue, want = [...p.list(other).tracks].sort((a, b) => String(a.title).localeCompare(String(b.title), 'ko', { numeric: true, sensitivity: 'base' })).map((t) => t.title);
+    ok('정렬해 둔 채 목록을 누르면 보이는 순서대로 첫 곡부터 재생', q.listId === null && q.index === 0 && q.tracks.map((t) => t.title).join('|') === want.join('|'), JSON.stringify({ list: q.listId, index: q.index, want: want[0], got: q.tracks[0]?.title }));
+    await js(`window.gyeot.ui('set', 'trackSort', 'default')`); await wait(300);
+    await click('[data-act="pan-list"][data-id="drive"]', 400); }
   // 재생 중인 목록은 '지금 곡 → 다음 곡들' 순서로 보인다(셔플이 아닐 때 플레이리스트 순서대로 이어짐)
   { const st = p.state(), rows = await js(`[...document.querySelectorAll('.mini-pan.right .mini-wheel .mini-row .in span span:first-child span:first-child')].slice(0, 3).map((e) => e.textContent)`);
     const q = p.queue, want = [0, 1, 2].map((k) => q.tracks[(q.index + k) % q.tracks.length].title);
@@ -292,7 +303,9 @@ async function main() {
   const t0 = await rowTitles();
   await click('.mini-pan.right .pan-chips [data-val="recent"]', 400);
   ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-chips .sel')) === '최신' && (await rowTitles()).join() === [t0[0], ...t0.slice(1).reverse()].join(), (await rowTitles()).join() + ' / ' + t0.join()); // 최신순으로 바꿔도 지금 곡이 맨 위, 그 아래는 최신순으로 이어짐
-  ok('정렬을 바꾸면 다음 재생이라고 하지 않음', (await rest()) === '이 목록의 다른 곡', await rest());
+  // 재생 중에 정렬을 바꾸면 Spotify도 그 순서로 이어 틀도록 바꾸므로, 보이는 '다음 재생'이 실제로 이어질 곡과 같다
+  { const q = p.queue;
+    ok('정렬을 바꾸면 재생도 그 순서로 이어짐', (await rest()) === '다음 재생' && q.listId === null && q.tracks[0].title === t0[0] && q.tracks.slice(1).map((t) => t.title).join() === t0.slice(1).reverse().join(), JSON.stringify({ rest: await rest(), listId: q.listId, order: q.tracks.map((t) => t.title) })); }
   await shot('14c-mini-chips');
   // 마우스를 내렸다가 다시 올려도 방금 고른 플레이리스트와 정렬이 그대로여야 한다
   const picked = await text('.mini-pan.left .mini-row.ctr .in > span:first-child');

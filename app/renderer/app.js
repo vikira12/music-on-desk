@@ -7,7 +7,7 @@
 
   const ui = {
     view: 'bar', enter: '', slide: '', toast: null, back: false,
-    open: false, panList: null, panTracks: null, panOrder: null, panShuf: null, panSort: '', panFlip: false, center: 0,
+    open: false, panList: null, panTracks: null, panOrder: null, panShuf: null, panSort: '', panReal: null, sortedPlay: null, panFlip: false, center: 0,
     lists: null, list: null, tracks: null, target: null, filter: '', from: 'card',
     query: '', results: null, recent: null,
     draft: null, fix: -1, matching: false, making: false, picking: false, confirm: '', into: false, form: null
@@ -247,30 +247,88 @@
 
   /* ---------- 초소형: 마우스를 올리면 목록 ---------- */
   // 지금 재생 중인 목록이면 '지금 곡 → 다음 곡들' 순서(셔플과 상관없이 재생목록 순서 그대로). 아니면 null
+  // 지금 재생 중인 목록의 정렬을 바꾸면, 지금 곡을 그 자리에서 이어서 틀면서 다음 곡들을 새 정렬 순서로 바꾼다 (Spotify처럼 보이는 순서 = 재생 순서)
+  function resortPlayback() {
+    if (!ui.panOrder || !P.track || !P.playing || P.shuffle || !ui.panTracks) return;
+    const at = ui.panTracks.findIndex((t) => t.id === P.track.id);
+    if (at < 0) return;
+    ui.panReal = null; realFor = ''; // 재생 순서가 바뀌므로 이전 대기열 정보는 버리고 새로 받는다
+    Promise.resolve(playShown(ui.panList, ui.panTracks, at, P.progressMs + (Date.now() - P.at))).then(() => syncNext());
+  }
+  // 정렬을 바꿔 뒀으면 보이는 순서대로, 기본 순서면 플레이리스트 그대로 튼다
+  function playShown(listId, tracks, at, posMs) {
+    if (S.trackSort === 'default' || !tracks?.length) { ui.sortedPlay = null; return run('playList', listId, at, posMs); }
+    const rows = G.sortTracks(tracks, S.trackSort, listId === 'liked'), k = Math.max(0, rows.findIndex(([, i]) => i === at));
+    ui.sortedPlay = { id: listId, mode: S.trackSort };
+    return run('playSorted', listId, [...rows.slice(k), ...rows.slice(0, k)].map(([t]) => t.id), posMs); // 전부 넘기면 앱이 100곡씩 이어 붙인다
+  }
+  // 지금 곡이 이 목록에 있으면 '지금 곡부터' 보인다. Spotify가 다른 플레이리스트를 틀고 있다고 알려 줄 때만 뺀다
+  // (재생 정보가 비어 있거나 곡만 따로 튼 경우에도 구분이 풀리지 않게 한다)
   function playOrder(id, tracks) {
-    if (!P.track || P.context?.listId !== id || !tracks) return null;
+    if (!P.track || !tracks) return null;
+    const ctx = P.context?.listId;
+    if (ctx && ctx !== id) return null;
     const at = tracks.findIndex((t) => t.id === P.track.id);
     if (at < 0) return null;
     const ks = [...tracks.keys()];
     return [at, ...ks.slice(at + 1), ...ks.slice(0, at)];
   }
+  // Spotify가 실제로 이어 틀 곡(셔플·직접 넣은 대기열 반영)을 가져와, 목록의 '다음 재생'이 넘겼을 때 나오는 곡과 같게 한다
+  let realFor = '';
+  async function syncNext() {
+    const id = P.track?.id;
+    if (!ui.open || !ui.panOrder || !id || realFor === id) return;
+    realFor = id;
+    const ids = await call('upNext').catch(() => null);
+    if (!ids) { realFor = ''; return; }
+    if (P.track?.id !== id || !ui.open) return;
+    ui.panReal = { for: id, ids };
+    render();
+  }
+  // 본 목록은 기억해 두었다가 바로 보여 주고, 뒤에서 새로 받아 달라졌을 때만 고친다 (플레이리스트를 바꿀 때 기다리지 않게)
+  const panCache = new Map(), warming = new Set();
+  const sameTracks = (a, b) => a.length === b.length && a.every((t, i) => t.id === b[i].id);
+  function warm(id) { // 마우스를 올린 목록을 미리 받아 둔다 (같은 요청은 앱이 한 번만 보낸다)
+    if (!id || panCache.has(id) || warming.has(id)) return;
+    warming.add(id);
+    call('playlistTracks', id).then((t) => { if (t) panCache.set(id, t); }).catch(() => {}).finally(() => warming.delete(id));
+  }
+  let openSeq = 0;
   async function openPan(listId) {
-    const view = ui.view; // 불러오는 사이 화면이 바뀌면(커버를 눌러 접는 등) 열지 않는다
+    const view = ui.view, seq = ++openSeq; // 불러오는 사이 화면이 바뀌면(커버를 눌러 접는 등) 열지 않는다
     if (!ui.lists) await loadLists();
     // 처음엔 지금 재생 중인 목록, 한 번 고른 뒤에는 다시 올려도 그 목록을 그대로 보여 준다
     const has = (x) => x && ui.lists.some((l) => l.id === x), id = listId || (has(ui.panList) ? ui.panList : has(P.context?.listId) ? P.context.listId : ui.lists[0]?.id);
     if (!id) return;
-    const tracks = await call('playlistTracks', id).catch(() => []);
-    // 지금 재생 중인 목록이면 Spotify의 재생목록처럼 '지금 곡 → 다음에 나올 곡' 순서로 보여 준다
-    const order = playOrder(id, tracks);
-    if (ui.view !== view || !['mini', 'bar'].includes(view) || (listId && !ui.open)) return;
-    ui.panFlip = !!listId && !ui.panFlip;
-    const shown = G.sortTracks(tracks, S.trackSort, id === 'liked'); // center는 화면에 보이는 순서의 번호
-    Object.assign(ui, { panList: id, panTracks: tracks, panOrder: order, panShuf: null, open: true, center: order ? 0 : Math.max(0, shown.findIndex(([t]) => t.id === P.track?.id)) });
-    render();
-    const wheel = stage.querySelector('[data-wheel]');
-    if (wheel) wheel.scrollTop = Math.max(0, (ui.center - 1) * 44);
+    let flipped = false;
+    const show = (tracks) => {
+      // 지금 재생 중인 목록이면 Spotify의 재생목록처럼 '지금 곡 → 다음에 나올 곡' 순서로 보여 준다
+      const order = playOrder(id, tracks);
+      if (seq !== openSeq || ui.view !== view || !['mini', 'bar'].includes(view) || (listId && !ui.open)) return false; // 그 사이 다른 목록을 눌렀거나 화면이 바뀜
+      if (!flipped) { ui.panFlip = !!listId && !ui.panFlip; flipped = true; }
+      const shown = G.sortTracks(tracks, S.trackSort, id === 'liked'); // center는 화면에 보이는 순서의 번호
+      Object.assign(ui, { panList: id, panTracks: tracks, panOrder: order, panShuf: null, open: true, center: order ? 0 : Math.max(0, shown.findIndex(([t]) => t.id === P.track?.id)) });
+      render();
+      const wheel = stage.querySelector('[data-wheel]');
+      if (wheel) wheel.scrollTop = Math.max(0, (ui.center - 1) * 44);
+      realFor = ''; syncNext();
+      return true;
+    };
+    const cached = panCache.get(id);
+    let drawn = cached ? show(cached) : false;
+    if (!cached && listId && ui.open && seq === openSeq) { // 처음 보는 목록도 이름부터 바로 바꾼다 (곡은 받아 오는 대로 채움)
+      Object.assign(ui, { panList: id, panTracks: [], panOrder: null, panShuf: null, panReal: null }); render(); drawn = true;
+    }
+    const fresh = await call('playlistTracks', id).catch(() => (cached ? null : []));
+    if (!fresh) return;
+    panCache.set(id, fresh);
+    if (!drawn || !cached || !sameTracks(cached, fresh)) show(fresh);
   }
+  let tWarm;
+  stage.addEventListener('mouseover', (e) => {
+    const row = e.target.closest?.('[data-act="pan-list"]'); // 목록 위에 잠깐 머물면 그 곡들을 미리 받아 둔다
+    clearTimeout(tWarm); if (row) tWarm = setTimeout(() => warm(row.dataset.id), 120);
+  });
   stage.addEventListener('mouseover', (e) => {
     if (ui.view === 'bar') { // 바: 앨범 커버나 목록 위에 있을 때만 열어 둔다
       clearTimeout(tHover);
@@ -463,7 +521,7 @@
     'track-add': () => { ui.into = true; setQuery(''); run('recent').then((r) => { ui.recent = r || []; render(); }); go('search'); },
     'into-add': (d) => editList('add', d.id),
     'into-remove': (d) => editList('remove', d.id),
-    'track-play': (d) => run('playList', ui.list.id, Number(d.i)),
+    'track-play': (d) => playShown(ui.list.id, ui.tracks, Number(d.i)),
     'song-play': (d) => { rememberQuery(); run('playTrack', d.id); },
     'add-current': () => openAdd(P.track),
     add: (d) => { const t = allSongs().find((x) => x.id === d.id); if (t) { if (ui.view === 'search') rememberQuery(); openAdd(t); } },
@@ -520,16 +578,23 @@
     logout: () => run('logout'),
     action: () => run({ login: 'login', nodevice: 'openApp' }[P.status] || 'retry'),
     'open-spotify': () => run('openTrack'),
-    'pan-list': (d) => { openPan(d.id); run('playList', d.id, 0); }, // 누르면 그 플레이리스트를 바로 재생
+    // 누르면 그 플레이리스트를 바로 재생한다. 정렬을 바꿔 뒀으면 보이는 순서의 첫 곡부터 튼다
+    'pan-list': async (d) => {
+      if (S.trackSort === 'default') { openPan(d.id); return playShown(d.id, null, 0); }
+      openPan(d.id); // 화면부터 바꾸고
+      const tracks = panCache.get(d.id) || await call('playlistTracks', d.id).catch(() => null); // 받아 둔 목록이 있으면 기다리지 않고 바로 튼다
+      const first = tracks?.length ? G.sortTracks(tracks, S.trackSort, d.id === 'liked')[0] : null;
+      playShown(d.id, tracks, first ? first[1] : 0);
+    },
     'pan-sort': async (d) => {
       if (d.val === 'shuffle') { // 셔플 칸: Spotify가 셔플로 이어 틀 순서(지금 곡 → 다음 곡들)
         const at = ui.panOrder?.[0], byId = new Map((ui.panTracks || []).map((t, i) => [t.id, i]));
         const ids = await call('upNext').catch(() => []), next = ids.map((x) => byId.get(x)).filter((i) => i !== undefined && i !== at);
         ui.panShuf = [at, ...new Set(next)];
       }
-      if (d.val !== 'shuffle') { ui.panSort = ''; S = { ...S, trackSort: d.val }; api.ui('set', 'trackSort', d.val); } else ui.panSort = 'shuffle'; // 고른 정렬은 마우스를 떼도 남는다(큰 화면과 같은 설정)
+      if (d.val !== 'shuffle') { ui.panSort = ''; S = { ...S, trackSort: d.val }; api.ui('set', 'trackSort', d.val); resortPlayback(); ui.panOrder = playOrder(ui.panList, ui.panTracks); } else ui.panSort = 'shuffle'; // 고른 정렬은 마우스를 떼도 남는다(큰 화면과 같은 설정)
       render(); const w = stage.querySelector('[data-wheel]'); if (w) w.scrollTop = 0; },
-    'pan-song': (d) => run('playList', ui.panList, Number(d.i))
+    'pan-song': (d) => playShown(ui.panList, ui.panTracks, Number(d.i))
   };
   stage.addEventListener('click', (e) => {
     if (dragged) { dragged = false; return; }
@@ -564,9 +629,10 @@
     if (P.status !== 'ready') ui.open = false;
     if (ui.open && ui.panTracks) { // 곡이 바뀌면(목록을 눌러 재생을 시작한 때도) 목록이 '지금 곡부터'를 따라간다
       ui.panOrder = playOrder(ui.panList, ui.panTracks);
-      if (changed) { ui.panShuf = null; if (ui.panSort === 'shuffle') ui.panSort = ''; }
+      if (changed) { ui.panShuf = null; ui.panReal = null; if (ui.panSort === 'shuffle') ui.panSort = ''; }
     }
     render();
+    if (changed && ui.open && ui.panOrder) syncNext();
   });
   api.on('layout', (l) => { L = l; if (S) render(); });
   api.on('settings', (s) => { if (S) { S = s; shifts.clear(); render(); } });
