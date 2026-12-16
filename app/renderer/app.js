@@ -296,7 +296,7 @@
   let openSeq = 0;
   async function openPan(listId) {
     const view = ui.view, seq = ++openSeq; // 불러오는 사이 화면이 바뀌면(커버를 눌러 접는 등) 열지 않는다
-    if (!ui.lists) await loadLists();
+    if (!ui.lists?.length) await loadLists(); // 불러오기에 실패해 빈 목록이면 다시 불러온다
     // 처음엔 지금 재생 중인 목록, 한 번 고른 뒤에는 다시 올려도 그 목록을 그대로 보여 준다
     const has = (x) => x && ui.lists.some((l) => l.id === x), id = listId || (has(ui.panList) ? ui.panList : has(P.context?.listId) ? P.context.listId : ui.lists[0]?.id);
     if (!id) return;

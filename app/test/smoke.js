@@ -87,6 +87,12 @@ async function main() {
   await click('[data-act="toggle"]');
   ok('일시정지', !p.state().playing && !(await has('.bar.is-playing')));
   await click('[data-act="toggle"]');
+  // 재생 버튼을 누르고 떼는 사이에 재생 상태가 바뀌어(Spotify 상태 확인 등) 아이콘이 새로 그려져도 클릭이 들어가야 한다
+  { const q = await at('.bar [data-act="toggle"] svg'), w = win.webContents, was = p.state().playing;
+    w.sendInputEvent({ type: 'mouseMove', ...q }); w.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...q }); await wait(60);
+    p.set({ playing: !was }); await wait(60);
+    w.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...q }); await wait(150);
+    ok('누르는 사이 아이콘이 바뀌어도 재생 버튼 클릭이 들어감', p.state().playing === was); }
   await click('.bar [data-act="like"]', 400);
   ok('좋아요', p.state().liked && (await has('.ib.added')) && (await text('.inline-toast')) === '좋아요 추가됨');
   await shot('03-bar-liked');
@@ -295,6 +301,12 @@ async function main() {
     ok('셔플 칸은 지금 곡 다음에 셔플한 순서', (await text('.mini-pan.right .pan-chips .sel')) === '셔플' && (await titles())[0] === before.split('|')[0] && (await titles()).join('|') !== before, (await titles()).join('|'));
     p.shuffle(false); await wait(500);
     ok('셔플을 끄면 셔플 칸이 사라지고 기본 순서로', !(await has('.pan-chips [data-val="shuffle"]')) && (await titles()).join('|') === before); }
+  // Spotify가 재생을 거절하면(403 Restriction violated) 초소형에서도 거절됐다는 것이 보여야 한다
+  { const real = p.playList, n = errors.length;
+    p.playList = async () => { throw new Error('Player command failed: Restriction violated'); };
+    await click('[data-act="pan-song"][data-i="1"]', 300);
+    ok('초소형: 재생이 거절되면 목록 머리에 알림', (await text('.mini-pan.right .mini-pan-head [role="status"]')) === '요청을 처리하지 못했어요', await text('.mini-pan.right .mini-pan-head'));
+    p.playList = real; errors.length = n; await wait(2000); }
   await click('[data-act="pan-song"][data-i="0"]', 400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
   // 초소형 오른쪽 목록의 곡 정렬 칩: 대기열에는 없고, 플레이리스트를 열면 나타난다
@@ -392,6 +404,16 @@ async function main() {
   for (const s of ['loading', 'login', 'nodevice', 'offline', 'error']) { p.simulate(s); await wait(250); await shot('15-bar-' + s); }
   ok('오류 상태 화면', (await text('.bar .title-text')) === 'Spotify 응답 없음');
   await click('[data-act="action"]', 300); ok('다시 시도', (await has('.bar .ctrls')) && p.state().status === 'ready');
+  // 켤 때 플레이리스트를 못 불러왔어도(네트워크·로그인 전) 나중에 커버에 올리면 다시 불러와 목록이 열려야 한다
+  { const real = p.playlists, n = errors.length;
+    p.playlists = async () => { throw new Error('fetch failed'); };
+    win.webContents.reload(); await wait(2500);
+    p.playlists = real;
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(300);
+    await move('.bar .art'); await wait(800);
+    ok('처음 목록 불러오기에 실패해도 커버에 올리면 목록이 열림', await has('.bar-pan .mini-pan'));
+    errors.length = n;
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600); }
 
   await js(`document.querySelector('[data-act="close"]').click()`); await wait(200);
   ok('닫으면 숨김', !win.isVisible());
