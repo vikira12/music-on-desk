@@ -47,8 +47,8 @@ const uiSettings = () => ({ ...settings, dark: isDark(), version: require('./pac
 // 로그인 정보는 Windows 계정으로 암호화해 저장한다
 const tokenFile = () => path.join(app.getPath('userData'), 'spotify.bin');
 const store = {
-  load() { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(tokenFile()))); } catch { return null; } },
-  save(t) { if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(tokenFile(), safeStorage.encryptString(JSON.stringify(t)), { mode: 0o600 }); else console.error('암호화 저장소(gnome-keyring)가 없어 로그인을 저장하지 못했어요. 다음에 켜면 다시 로그인해야 해요.'); },
+  load() { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(tokenFile()))); } catch (e) { if (e.code !== 'ENOENT') console.error('저장된 로그인 정보를 읽지 못했어요 —', e.message); return null; } },
+  save(t) { if (safeStorage.isEncryptionAvailable()) { const tmp = tokenFile() + '.tmp'; fs.writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(t)), { mode: 0o600 }); fs.renameSync(tmp, tokenFile()); } else console.error('암호화 저장소(gnome-keyring)가 없어 로그인을 저장하지 못했어요. 다음에 켜면 다시 로그인해야 해요.'); },
   clear() { fs.rmSync(tokenFile(), { force: true }); }
 };
 async function coverColors(url) {
