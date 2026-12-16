@@ -80,7 +80,7 @@ class SpotifyPlayer extends EventEmitter {
     this.set({ status: 'login', playing: false, track: null });
   }
   async token(params) {
-    const r = await this.fetch(`${ACCOUNTS}/api/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...params, client_id: this.clientId }).toString() });
+    const r = await this.fetch(`${ACCOUNTS}/api/token`, { method: 'POST', signal: AbortSignal.timeout(15000), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...params, client_id: this.clientId }).toString() });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new ApiError(r.status, d.error_description || d.error || '토큰 오류', d.error);
     this.tokens = { access: d.access_token, refresh: d.refresh_token || this.tokens?.refresh, expires: Date.now() + d.expires_in * 1000 };
@@ -91,7 +91,14 @@ class SpotifyPlayer extends EventEmitter {
     if (Date.now() > this.tokens.expires - 60000) {
       // 갱신 토큰은 한 번 쓰면 바뀔 수 있으므로 동시에 두 번 요청하지 않는다
       this.refreshing ||= this.token({ grant_type: 'refresh_token', refresh_token: this.tokens.refresh }).finally(() => { this.refreshing = null; });
-      try { await this.refreshing; } catch (e) { if (e.reason === 'invalid_grant') { this.logout(); throw new ApiError(401, '!로그인이 만료됐어요. 다시 로그인해 주세요'); } throw e; }
+      try { await this.refreshing; } catch (e) {
+        if (e.reason !== 'invalid_grant') throw e;
+        // 거절당했어도 저장소에 더 새로운 갱신 토큰이 있으면 그것으로 한 번 더 해 본다
+        const disk = this.store.load?.();
+        if (disk?.refresh && disk.refresh !== this.tokens.refresh) { this.tokens = { ...disk, expires: 0 }; return this.access(); }
+        console.error('로그아웃: 갱신 토큰을 Spotify가 거절했어요 —', e.message);
+        this.logout(); throw new ApiError(401, '!로그인이 만료됐어요. 다시 로그인해 주세요');
+      }
     }
     return this.tokens.access;
   }
@@ -198,6 +205,11 @@ class SpotifyPlayer extends EventEmitter {
     if (!t) return;
     const body = listId === LIKED ? { uris: tracks.slice(index, index + 100).map((x) => x.id) } : { context_uri: `spotify:playlist:${listId}`, offset: { uri: t.id } };
     return this.control('PUT', '/me/player/play', body);
+  }
+  // 셔플 중에는 플레이리스트 순서가 아니라 Spotify가 실제로 이어 틀 곡 순서를 쓴다
+  async upNext() {
+    const d = await this.api('GET', '/me/player/queue');
+    return (d?.queue || []).map((t) => this.know(toTrack(t))).filter(Boolean).map((t) => t.id);
   }
   playTrack(id) { return this.control('PUT', '/me/player/play', { uris: [id] }); }
   async like(id, on) {

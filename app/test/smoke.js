@@ -268,6 +268,18 @@ async function main() {
   ok('왼쪽 순서가 끌어서 정한 순서와 같음', leftIds.slice(1, 1 + ctx.settings.listOrder.length).join() === ctx.settings.listOrder.join(), leftIds.join() + ' / ' + ctx.settings.listOrder.join()); // 그 뒤에 만든 새 목록은 맨 뒤에 붙는다
   await click('[data-act="pan-list"][data-id="drive"]', 400);
   ok('왼쪽 목록을 누르면 바로 재생', p.queue.listId === 'drive' && p.queue.index === 0, JSON.stringify({ listId: p.queue.listId, index: p.queue.index }));
+  // 재생 중인 목록은 '지금 곡 → 다음 곡들' 순서로 보인다(셔플이 아닐 때 플레이리스트 순서대로 이어짐)
+  { const st = p.state(), rows = await js(`[...document.querySelectorAll('.mini-pan.right .mini-wheel .mini-row .in span span:first-child span:first-child')].slice(0, 3).map((e) => e.textContent)`);
+    const q = p.queue, want = [0, 1, 2].map((k) => q.tracks[(q.index + k) % q.tracks.length].title);
+    ok('목록은 지금 곡이 맨 위, 그 아래는 다음에 나올 곡', rows.join('|') === want.join('|') && !st.shuffle, rows.join('|') + ' / ' + want.join('|')); }
+  // 셔플을 켜도 목록은 재생목록 순서 그대로이고, 셔플한 순서는 '셔플' 칸에서만 보인다
+  { const titles = () => js(`[...document.querySelectorAll('.mini-pan.right .mini-wheel .mini-row .in span span:first-child span:first-child')].slice(0, 4).map((e) => e.textContent)`);
+    const before = (await titles()).join('|'); p.shuffle(true); await wait(500);
+    ok('셔플을 켜도 목록 순서는 그대로', (await titles()).join('|') === before && (await has('.mini-pan.right .pan-chips [data-val="shuffle"]')));
+    await click('.mini-pan.right .pan-chips [data-val="shuffle"]', 500);
+    ok('셔플 칸은 지금 곡 다음에 셔플한 순서', (await text('.mini-pan.right .pan-chips .sel')) === '셔플' && (await titles())[0] === before.split('|')[0] && (await titles()).join('|') !== before, (await titles()).join('|'));
+    p.shuffle(false); await wait(500);
+    ok('셔플을 끄면 셔플 칸이 사라지고 기본 순서로', !(await has('.pan-chips [data-val="shuffle"]')) && (await titles()).join('|') === before); }
   await click('[data-act="pan-song"][data-i="0"]', 400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
   // 초소형 오른쪽 목록의 곡 정렬 칩: 대기열에는 없고, 플레이리스트를 열면 나타난다
@@ -275,13 +287,13 @@ async function main() {
   const rowTitles = () => js(`[...document.querySelectorAll('.mini-pan.right .mini-row .in > span:first-child > span:first-child > span:first-child')].map((e) => e.textContent)`);
   const t0 = await rowTitles();
   await click('.mini-pan.right .pan-chips [data-val="recent"]', 400);
-  ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-chips .sel')) === '최신' && (await rowTitles()).join() === [...t0].reverse().join(), (await rowTitles()).join());
+  ok('초소형: 최신순으로 바뀜', (await text('.mini-pan.right .pan-chips .sel')) === '최신' && (await rowTitles()).join() === [t0[0], ...t0.slice(1).reverse()].join(), (await rowTitles()).join() + ' / ' + t0.join()); // 최신순으로 바꿔도 지금 곡이 맨 위, 그 아래는 최신순으로 이어짐
   await shot('14c-mini-chips');
   // 마우스를 내렸다가 다시 올려도 방금 고른 플레이리스트와 정렬이 그대로여야 한다
   const picked = await text('.mini-pan.left .mini-row.ctr .in > span:first-child');
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   await move('[data-mini]'); await wait(700);
-  ok('다시 올려도 고른 플레이리스트·정렬 유지', picked && (await text('.mini-pan.right .mini-pan-head span')) === picked && (await text('.mini-pan.right .pan-chips .sel')) === '최신', `${picked} / ${await text('.mini-pan.right .mini-pan-head span')} / ${await text('.mini-pan.right .pan-chips .sel')}`);
+  ok('마우스를 떼고 다시 올려도 고른 플레이리스트·정렬(최신)이 그대로', picked && (await text('.mini-pan.right .mini-pan-head span')) === picked && (await text('.mini-pan.right .pan-chips .sel')) === '최신', `${picked} / ${await text('.mini-pan.right .mini-pan-head span')} / ${await text('.mini-pan.right .pan-chips .sel')}`);
   await js(`window.gyeot.ui('set', 'trackSort', 'default')`); await wait(300);
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('벗어나면 목록 닫힘', !(await has('.mini-pan')));
@@ -291,6 +303,12 @@ async function main() {
   ok('바: 커버에 올리면 목록 두 개', (await js(`document.querySelectorAll('.bar-pan .mini-pan').length`)) === 2);
   ok('바: 목록이 창 안에 들어옴', await js(`(() => { const r = document.querySelector('.bar-pan')?.getBoundingClientRect(); return !!r && r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`));
   await shot('14b-bar-panels');
+  // 셔플: 바 컨트롤의 버튼이 셔플을 켜고 끈다(목록 머리에는 따로 두지 않는다)
+  const sh0 = p.state().shuffle;
+  await click('.bar .ctrls [data-act="shuffle"]', 300);
+  ok('바 컨트롤의 셔플 버튼', p.state().shuffle === !sh0);
+  ok('목록 머리에는 셔플 버튼이 없음', !(await has('.bar-pan .mini-pan-head [data-act="shuffle"]')));
+  await click('.bar .ctrls [data-act="shuffle"]', 300);
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('바: 벗어나면 목록 닫힘', !(await has('.bar-pan')));
 
