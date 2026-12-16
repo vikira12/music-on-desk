@@ -6,6 +6,7 @@
 
 - 초소형, 작은 바, 큰 카드 세 가지 크기와 LP·글래스·미니멀 스타일
 - 재생, 검색, 좋아요, 플레이리스트 만들기·삭제, 곡 추가·빼기
+- 플레이리스트 안 곡 정렬, 끌어서 플레이리스트 순서 바꾸기 (다음 버전, 지금은 소스로 실행할 때만)
 - 멜론 곡 목록을 붙여넣어 Spotify 플레이리스트로 옮기기
 - 구독료 비교와 결제일 알림
 - 다른 앱을 쓰는 중에도 되는 단축키
@@ -94,6 +95,15 @@ WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(
 | `app/desktop.js` | Windows·Linux별 아이콘과 자동 시작 |
 | `app/player/` | Spotify 연결(`spotify.js`)과 가짜 플레이어(`mock.js`) |
 | `app/renderer/` | 화면 |
+
+## 만든 사람
+
+| 사람 | 한 일 |
+|---|---|
+| [vikira12](https://github.com/vikira12) | 앱 기획과 개발, 화면 디자인, Spotify 연결, 멜론 가져오기, 구독 알림, Windows·Linux 지원과 배포 |
+| [yunho09](https://github.com/yunho09) | Linux(GNOME) 창 동작 개선, 곡 정렬, 플레이리스트 순서 바꾸기, 가로 바 목록, 긴 플레이리스트 읽기 ([PR #1](https://github.com/vikira12/music-on-desk/pull/1)) |
+
+버전별 자세한 내용은 [변경 내역](CHANGELOG.md)에 있습니다.
 
 ## 알아둘 점
 
