@@ -4,7 +4,7 @@
 
 ## 다음 버전 (아직 배포 파일 없음)
 
-2026-12-16 · [yunho09](https://github.com/yunho09) · [PR #1](https://github.com/vikira12/music-on-desk/pull/1), [PR #2](https://github.com/vikira12/music-on-desk/pull/2)
+2026-12-16 · [yunho09](https://github.com/yunho09) · [PR #1](https://github.com/vikira12/music-on-desk/pull/1), [PR #2](https://github.com/vikira12/music-on-desk/pull/2), [PR #3](https://github.com/vikira12/music-on-desk/pull/3)
 
 ### 추가
 
@@ -19,6 +19,7 @@
 - 초소형·바의 왼쪽 목록에서 플레이리스트를 누르면 바로 재생됩니다.
 - 초소형·바 목록을 닫았다가 다시 열어도 마지막에 고른 플레이리스트와 정렬이 유지됩니다.
 - 초소형 목록 위쪽의 빈 공간을 없앴습니다. (PR #2)
+- 재생 중 GPU를 덜 쓰도록 LP 원판, 이퀄라이저, 배경 글로우 애니메이션의 프레임 수를 줄였습니다. Ubuntu 데모 모드에서 GPU 프로세스가 약 14%에서 7%로 줄었고, Windows에서는 재 보지 않았습니다. (PR #3)
 
 ### 고침
 

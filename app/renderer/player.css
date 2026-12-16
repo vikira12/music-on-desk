@@ -550,7 +550,7 @@
 .mini.lp.enter-in { animation: gp-disc-in 160ms ease both; }
 
 /* ---------- 14. 생동감 효과 ---------- */
-/* 성능: 움직이는 효과는 무엇이든 창 전체를 매 프레임(60fps) 다시 합성하게 만들어 GPU를 쓴다. 느리거나 작은 움직임(원판·이퀄라이저·배경 글로우)은 steps()로 초당 프레임을 줄인다(GPU 약 14% → 5%) */
+/* 성능: 움직이는 효과는 무엇이든 창 전체를 매 프레임(60fps) 다시 합성하게 만들어 GPU를 쓴다. 느리거나 작은 움직임(원판·이퀄라이저·배경 글로우)은 steps()로 초당 프레임을 줄인다(Ubuntu 데모 모드에서 GPU 프로세스 약 14% → 7%) */
 /* 앰비언트 글로우: 커버에서 뽑은 두 색이 배경에서 천천히 흐름 (커버 이미지는 쓰지 않음, 내용 뒤에만) */
 .aura { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; border-radius: inherit; }
 .aura i { position: absolute; width: 70%; aspect-ratio: 1; border-radius: 50%; filter: blur(40px); opacity: 0; transition: opacity 800ms ease; }
