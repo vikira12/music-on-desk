@@ -429,7 +429,7 @@
     const rows = sortLists(o.lists, o.settings.listOrder); // 왼쪽 순서는 내 플레이리스트 화면과 같다
     const l = rows.find((x) => x.id === o.panList) || rows[0];
     // 곡 정렬: 설정의 곡 정렬(큰 화면과 같이 씀)을 따른다
-    const canShuf = !!(o.shuffle && o.panOrder && o.panShuf), mode = o.panSort === 'shuffle' && !canShuf ? 'default' : o.panSort || 'default', all = o.panTracks || [], base = mode === 'shuffle' ? o.panShuf.map((i) => [all[i], i]).filter(([t]) => t) : sortTracks(all, mode, o.panList === 'liked');
+    const canShuf = !!(o.shuffle && o.panOrder && o.panShuf), mode = o.panSort === 'shuffle' && canShuf ? 'shuffle' : o.settings.trackSort, all = o.panTracks || [], base = mode === 'shuffle' ? o.panShuf.map((i) => [all[i], i]).filter(([t]) => t) : sortTracks(all, mode, o.panList === 'liked');
     // Spotify 재생목록처럼: 지금 재생 중인 목록이면 고른 정렬 순서에서 지금 곡이 맨 위, 그 아래가 다음에 나올 곡
     const cur = o.panOrder && mode !== 'shuffle' ? base.findIndex(([t]) => t.id === o.track?.id) : -1, shown = cur > 0 ? [...base.slice(cur), ...base.slice(0, cur)] : base, playing = o.panOrder && shown[0]?.[0].id === o.track?.id;
     const chips = `<div class="pan-chips" role="radiogroup" aria-label="곡 정렬">${[...TRACK_SORTS, ...(o.shuffle && o.panOrder ? [['shuffle', '셔플']] : [])].map(([v, lb]) => `<button class="${v === mode ? 'sel' : ''}" role="radio" aria-checked="${v === mode}" data-act="pan-sort" data-val="${v}">${lb}</button>`).join('')}</div>`;

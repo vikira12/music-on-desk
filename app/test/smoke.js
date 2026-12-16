@@ -293,7 +293,7 @@ async function main() {
   const picked = await text('.mini-pan.left .mini-row.ctr .in > span:first-child');
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   await move('[data-mini]'); await wait(700);
-  ok('다시 올리면 고른 플레이리스트는 그대로, 곡은 원래(재생) 순서', picked && (await text('.mini-pan.right .mini-pan-head span')) === picked && (await text('.mini-pan.right .pan-chips .sel')) === '기본', `${picked} / ${await text('.mini-pan.right .mini-pan-head span')} / ${await text('.mini-pan.right .pan-chips .sel')}`);
+  ok('마우스를 떼고 다시 올려도 고른 플레이리스트·정렬(최신)이 그대로', picked && (await text('.mini-pan.right .mini-pan-head span')) === picked && (await text('.mini-pan.right .pan-chips .sel')) === '최신', `${picked} / ${await text('.mini-pan.right .mini-pan-head span')} / ${await text('.mini-pan.right .pan-chips .sel')}`);
   await js(`window.gyeot.ui('set', 'trackSort', 'default')`); await wait(300);
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('벗어나면 목록 닫힘', !(await has('.mini-pan')));
