@@ -302,12 +302,14 @@ async function main() {
     p.shuffle(false); await wait(500);
     ok('셔플을 끄면 셔플 칸이 사라지고 기본 순서로', !(await has('.pan-chips [data-val="shuffle"]')) && (await titles()).join('|') === before); }
   // Spotify가 재생을 거절하면(403 Restriction violated) 초소형에서도 거절됐다는 것이 보여야 한다
+  // (누르려는 줄이 목록 아래로 밀려 있을 수 있으니, 제목으로 그 줄을 찾아 눌러서 위치에 상관없이 처리만 본다)
+  const rowClick = (title) => js(`(() => { const r = [...document.querySelectorAll('.mini-pan.right [data-act="pan-song"]')].find((x) => x.textContent.replace(/\\u00a0/g, ' ').includes(${JSON.stringify(title)})); r?.click(); return !!r; })()`);
   { const real = p.playList, n = errors.length;
     p.playList = async () => { throw new Error('Player command failed: Restriction violated'); };
-    await click('[data-act="pan-song"][data-i="1"]', 300);
+    ok('목록에서 줄을 찾음', await rowClick('Night Bus')); await wait(300);
     ok('초소형: 재생이 거절되면 목록 머리에 알림', (await text('.mini-pan.right .mini-pan-head [role="status"]')) === '요청을 처리하지 못했어요', await text('.mini-pan.right .mini-pan-head'));
     p.playList = real; errors.length = n; await wait(2000); }
-  await click('[data-act="pan-song"][data-i="0"]', 400);
+  ok('목록에서 줄을 찾아 누름', await rowClick('Summer Static')); await wait(400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
   // 초소형 오른쪽 목록의 곡 정렬 칩: 대기열에는 없고, 플레이리스트를 열면 나타난다
   ok('초소형: 곡 정렬 칩', (await has('.mini-pan.right .pan-chips')) && (await text('.mini-pan.right .pan-chips .sel')) === '기본', await text('.mini-pan.right .pan-chips .sel'));
