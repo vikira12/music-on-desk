@@ -7,7 +7,7 @@
 
   const ui = {
     view: 'bar', enter: '', slide: '', toast: null, back: false,
-    open: false, panList: null, panTracks: null, panFlip: false, center: 0,
+    open: false, panList: null, panTracks: null, panSort: 'default', panFlip: false, center: 0,
     lists: null, list: null, tracks: null, target: null, filter: '', from: 'card',
     query: '', results: null, recent: null,
     draft: null, fix: -1, matching: false, making: false, picking: false, confirm: '', into: false, form: null
@@ -252,22 +252,16 @@
     // 처음엔 지금 재생 중인 목록, 한 번 고른 뒤에는 다시 올려도 그 목록을 그대로 보여 준다
     const has = (x) => x && ui.lists.some((l) => l.id === x), id = listId || (has(ui.panList) ? ui.panList : has(P.context?.listId) ? P.context.listId : ui.lists[0]?.id);
     if (!id) return;
+    if (!listId && !ui.open) ui.panSort = 'default'; // 새로 열 때마다 플레이리스트 원래 순서로 시작
     const tracks = await call('playlistTracks', id).catch(() => []);
     if (ui.view !== view || !['mini', 'bar'].includes(view) || (listId && !ui.open)) return;
     ui.panFlip = !!listId && !ui.panFlip;
-    const shown = G.sortTracks(tracks, S.trackSort, id === 'liked'); // center는 화면에 보이는 순서의 번호
+    const shown = G.sortTracks(tracks, ui.panSort, id === 'liked'); // center는 화면에 보이는 순서의 번호
     Object.assign(ui, { panList: id, panTracks: tracks, open: true, center: Math.max(0, shown.findIndex(([t]) => t.id === P.track?.id)) });
     render();
     const wheel = stage.querySelector('[data-wheel]');
-    if (wheel) wheel.scrollTop = ui.view === 'bar' ? Math.max(0, (ui.center - 1) * 44) : ui.center * 44;
+    if (wheel) wheel.scrollTop = Math.max(0, (ui.center - 1) * 44);
   }
-  stage.addEventListener('scroll', (e) => {
-    if (!e.target.matches?.('[data-wheel]') || e.target.closest('.bar-pan')) return;
-    const c = Math.round(e.target.scrollTop / 44);
-    if (c === ui.center) return;
-    ui.center = c;
-    [...e.target.children].forEach((r, i) => r.classList.toggle('ctr', i === c));
-  }, true);
   stage.addEventListener('mouseover', (e) => {
     if (ui.view === 'bar') { // 바: 앨범 커버나 목록 위에 있을 때만 열어 둔다
       clearTimeout(tHover);
@@ -284,7 +278,7 @@
     const host = e.target.closest('.mini-host');
     if (host && !host.contains(e.relatedTarget)) closePanSoon();
   });
-  function closePanSoon() { clearTimeout(tHover); tHover = setTimeout(() => { if (ui.open) { ui.open = false; render(); } }, 300); }
+  function closePanSoon() { clearTimeout(tHover); tHover = setTimeout(() => { if (ui.open) { ui.open = false; ui.panSort = 'default'; render(); } }, 300); }
 
   /* ---------- 플레이리스트 끌어서 순서 바꾸기 (Spotify는 보관함 순서를 못 바꾸므로 이 앱에만 저장) ---------- */
   let dragList = null;
@@ -355,7 +349,7 @@
     if (!press || dragged || Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) < 5) return;
     dragged = true;
     clearTimeout(tHover);
-    if (ui.open) { ui.open = false; render(); }
+    if (ui.open) { ui.open = false; ui.panSort = 'default'; render(); }
     if (press.el.isConnected) press.el.setPointerCapture(press.id);
     stage.querySelector('[data-mini]')?.classList.add('is-dragging');
     const host = stage.firstElementChild, r = host.getBoundingClientRect();
@@ -518,6 +512,7 @@
     action: () => run({ login: 'login', nodevice: 'openApp' }[P.status] || 'retry'),
     'open-spotify': () => run('openTrack'),
     'pan-list': (d) => { openPan(d.id); run('playList', d.id, 0); }, // 누르면 그 플레이리스트를 바로 재생
+    'pan-sort': (d) => { ui.panSort = d.val; render(); const w = stage.querySelector('[data-wheel]'); if (w) w.scrollTop = 0; },
     'pan-song': (d) => run('playList', ui.panList, Number(d.i))
   };
   stage.addEventListener('click', (e) => {
