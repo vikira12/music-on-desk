@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Notification, Tray, clipboard, globalShortcut, ipcMain, nativeImage, nativeTheme, powerMonitor, safeStorage, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, clipboard, globalShortcut, ipcMain, nativeImage, net, nativeTheme, powerMonitor, safeStorage, screen, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const layout = require('./layout');
@@ -53,7 +53,7 @@ const store = {
 };
 async function coverColors(url) {
   if (!/^https:\/\//.test(url || '')) return null;
-  const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  const r = await net.fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(5000) });
   const img = nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer()));
   return img.isEmpty() ? null : pick(img.resize({ width: 48, height: 48 }).toBitmap());
 }
@@ -64,7 +64,10 @@ function createPlayer() {
   const file = path.join(app.isPackaged ? path.dirname(process.execPath) : __dirname, 'config.json');
   try { clientId = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')).spotifyClientId; } catch (e) { console.error('config.json이 없거나 잘못됐어요. 가짜 곡으로 시작합니다.', e.message); }
   if (!clientId) return new MockPlayer();
-  return new SpotifyPlayer({ clientId, store, colors: coverColors, open: (url) => { if (/^(https:\/\/accounts\.spotify\.com\/|spotify:)/.test(url)) shell.openExternal(url); } });
+  return new SpotifyPlayer({ clientId, store,
+    // Node의 fetch는 4초만 쉬어도 연결을 끊는다. Chromium 쪽은 연결을 오래 유지해 쉬었다 눌러도 빠르다
+    fetch: (url, o) => net.fetch(url, { ...o, cache: 'no-store', credentials: 'omit' }),
+    colors: coverColors, open: (url) => { if (/^(https:\/\/accounts\.spotify\.com\/|spotify:)/.test(url)) shell.openExternal(url); } });
 }
 const key = (cmd) => () => Promise.resolve(player[cmd]()).catch((e) => console.error(cmd, e.message)); // 단축키
 

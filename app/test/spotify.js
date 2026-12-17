@@ -142,7 +142,7 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
       await reset(); const a = p.playList('abc', 1, undefined, id(2)), b = p.playList('abc', last - 1, undefined, id(last)); await wait(10); gates.forEach((g) => g(null)); await a; await b;
       for (let i = 0; i < 4; i++) { await wait(100); assert.equal(now(), id(last), '연달아 눌러도 옛 곡으로 되돌아가지 않는다'); } }
     // 커버 색을 받는 사이 다른 곡을 누르면 늦게 온 결과가 덮지 않는다
-    await reset(); { const colors = p.colors; let give; p.colors = () => new Promise((r) => { give = r; });
+    await reset(); { const colors = p.colors; let give; p.known.delete(id(2)); p.colors = () => new Promise((r) => { give = r; });
       const late = p.apply(playing(2)); await wait(10); const b = p.playList('abc', 2, undefined, id(3)); await wait(10); give(null); await late; p.colors = colors;
       assert.equal(now(), id(3), '늦게 온 결과가 누른 곡을 덮지 않는다'); gates[0](null); await b; }
     // 색과 좋아요는 새 곡을 먼저 보여 준 뒤 채운다
@@ -151,7 +151,7 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
       await p.like(id(7), true); heart([false]); give(null); await wait(20);
       assert.equal(p.state().liked, true, '그 사이 누른 하트를 늦은 응답이 되돌리지 않는다');
       assert.deepEqual([p.state().track.colors, p.known.get(id(7)).colors], [null, null], '색을 얻지 못하면 직전 곡의 색을 남기지 않는다');
-      p.colors = async () => ['#111111']; routes['GET /me/library/contains'] = [false]; await p.apply(playing(2)); await wait(20); p.colors = async () => ['#222222']; await p.apply(playing(3)); await wait(20);
+      await wait(20); routes['GET /me/player/queue'] = { queue: [] }; p.known.delete(id(2)); p.known.delete(id(3)); p.colors = async () => ['#111111']; routes['GET /me/library/contains'] = [false]; await p.apply(playing(2)); await wait(20); p.colors = async () => ['#222222']; await p.apply(playing(3)); await wait(20);
       assert.deepEqual([p.known.get(id(2)).colors, p.known.get(id(3)).colors], [['#111111'], ['#222222']], '곡마다 제 색을 기억한다'); p.colors = colors; }
     // 좋아요 목록을 다시 받아야 해도 화면은 바로 바뀌고, 재생은 누른 곡부터다
     await reset(); { let list; p.cache.delete('t:liked'); routes['GET /me/tracks'] = () => new Promise((r) => { list = r; }); const n0 = log.length, a = p.playList('liked', 0, undefined, id(2)); await wait(20);
@@ -170,6 +170,21 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     const done = p.next(); await wait(30);
     assert.equal(p.state().track.id, 'spotify:track:7', '셔플 중에도 응답 전에 다음 곡으로 바뀜');
     gate(null); await done; routes['GET /me/player'] = playing(7, { shuffle_state: true }); await wait(350); p.skipping = null; }
+  // 앨범이나 셔플을 들을 때도, 연달아 눌러도 응답 전에 바로 바뀐다
+  for (const shuffle_state of [false, true]) { const id = (n) => T(n).uri, album = { context: { uri: 'spotify:album:zz' }, shuffle_state }; let gates = [];
+    const seenShots = []; const spy = (s) => seenShots.push(s); clearTimeout(p.timer); Object.assign(p, { chain: null, skipping: null, guessed: null, queued: null, past: [] }); [11, 12, 13, 14].forEach((n) => p.known.delete(id(n)));
+    const color0 = p.colors; p.colors = async () => ['#abcdef', '#abcdef']; routes['GET /me/library/contains'] = (l) => [l.q.uris === id(12)];
+    routes['GET /me/player/queue'] = { currently_playing: T(11), queue: [T(12), T(13), T(14)] }; routes['GET /me/player'] = playing(11, album);
+    await p.apply(playing(11, album)); await wait(50);
+    assert.equal(p.state().nextCover, T(12).album.images[1].url, '다음 커버를 미리 알려 준다');
+    routes['POST /me/player/next'] = routes['POST /me/player/previous'] = () => new Promise((r) => gates.push(r));
+    p.on('state', spy); const a = p.next(); await wait(5);
+    assert.deepEqual([p.state().track.id, p.state().liked, p.state().track.colors[0]], [id(12), true, '#abcdef'], '앨범: 곡·하트·색이 한 번에 바뀐다');
+    const b = p.next(); await wait(5); assert.equal(p.state().track.id, id(13), '연달아 눌러도 바로 바뀐다');
+    const c = p.prev(); await wait(5); assert.equal(p.state().track.id, id(12), '이전 곡도 바로 바뀐다');
+    assert.equal(seenShots.length, 3, '누를 때마다 화면은 한 번만 바뀐다'); p.off('state', spy);
+    routes['GET /me/player/queue'] = { currently_playing: T(12), queue: [T(13)] }; routes['GET /me/player'] = playing(12, album);
+    gates.forEach((g) => g(null)); await Promise.all([a, b, c]); await wait(400); assert.equal(p.state().track.id, id(12)); p.colors = color0; p.skipping = null; clearTimeout(p.timer); }
   // 요청 제한: 짧으면 기다렸다 재시도, 한도 초과면 멈추고 알려준다
   let n = 0; routes['GET /search'] = () => (n++ ? { tracks: { items: [T(3)] } } : err(429, { message: 'x' }, { 'retry-after': '1' }));
   assert.equal((await p.search('a')).length, 1);

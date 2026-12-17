@@ -13,6 +13,7 @@
     draft: null, fix: -1, matching: false, making: false, picking: false, confirm: '', into: false, form: null
   };
   let S, L, P;                       // 설정, 창 안 배치, 재생 상태
+  const nextImg = new Image();
   let shownKey = '', ab = false, dir = 'next', scrub = null;
   let tHover, tMorph, tToast, tSearch, toastId = 0;
   const shifts = new Map();          // 곡명이 넘치는 길이 (화면별)
@@ -628,6 +629,7 @@
     const changed = P.track && s.track && P.track.id !== s.track.id;
     const shufChanged = P.shuffle !== undefined && s.shuffle !== undefined && P.shuffle !== s.shuffle;
     P = s;
+    if (s.nextCover && nextImg.src !== s.nextCover && /^https:/.test(s.nextCover)) nextImg.src = s.nextCover; // 다음 커버를 미리 받아 둔다
     if (shufChanged) { ui.panReal = null; realFor = ''; setTimeout(() => ui.open && syncNext(), 700); } // 셔플을 켜고 끄면 이어 틀 곡이 바뀌므로 대기열을 다시 받는다 (Spotify가 섞는 시간을 잠깐 기다린다)
     if (changed) { ab = !ab; ui.slide = `${dir}-${ab ? 'a' : 'b'}`; dir = 'next'; if (!scrub) ui.toast = null; }
     if (P.status !== 'ready') ui.open = false;

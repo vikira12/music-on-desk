@@ -55,3 +55,9 @@ button.art { -webkit-app-region: no-drag; }
 
 /* 리눅스는 창을 플레이어 크기로 자르므로 바깥 그림자를 끈다 */
 .linux .gp, .linux .mini { box-shadow: none !important; }
+
+/* 곡 넘김을 가볍게: 배경색을 매 프레임 다시 칠하거나 글자마다 흐림을 걸지 않는다. 곡 정보가 짧게 밀려 들어오는 움직임만 남긴다 */
+.gp { transition: transform var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease); }
+.ch-a, .ch-b { animation: none; }
+.slide-next-a, .slide-next-b, .slide-prev-a, .slide-prev-b { animation-duration: 160ms; }
+.swap-a .disc-wrap, .swap-b .disc-wrap { animation-duration: 320ms; }
