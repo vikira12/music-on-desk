@@ -401,7 +401,7 @@
     const status = m ? `<span class="mini-status" aria-hidden="true">${I[m[0]]}</span>` : '';
     const label = m ? m[1] : `${esc(t.title)} · ${esc(t.artist)}`;
     const inner = !tile ? `<span class="mini-disc" aria-hidden="true"></span><span class="mini-sheen" aria-hidden="true"></span>${status}`
-      : m ? status : `${cover(t.cover, '앨범 커버')}<span class="mini-prog" aria-hidden="true"><i data-fill style="width:${p}"></i></span>`;
+      : m ? status : `${cover(t.cover, '앨범 커버')}<span class="mini-toggle" data-mini-toggle role="button" aria-label="${o.playing ? '일시정지' : '재생'}">${o.playing ? I.pause : I.play}</span><span class="mini-prog" aria-hidden="true"><i data-fill style="width:${p}"></i></span>`;
     const ring = tile ? '' : `;--p:${p};background:conic-gradient(var(--accent) 0 var(--p), var(--track) 0)`;
     return `<button class="${root}" style="${lk.style}${ring}" data-mini aria-label="${label}. 누르면 작은 바, 끌면 이동">${inner}</button>`;
   }
