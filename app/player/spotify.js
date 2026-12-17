@@ -137,20 +137,22 @@ class SpotifyPlayer extends EventEmitter {
   // local: 데스크톱 앱(MPRIS)에서 읽는다. 그 앱이 재생 중이면 Web API로 확인하지 않는다
   poll(delay = 0, local = false) {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => { if (!this.asleep) local || this.live() ? this.fromMpris(true) : this.refresh(); }, delay);
+    this.timer = setTimeout(() => { if (!this.resting()) local || this.live() ? this.fromMpris(true) : this.refresh(); }, delay);
   }
   // 화면 잠금·절전 중에는 확인하지 않고, 풀리면 한 번 바로 확인한 뒤 이어 간다
   sleep(on) {
     if (!!this.asleep === !!on) return;
     this.asleep = !!on;
-    if (on) { clearTimeout(this.timer); clearTimeout(this.ctxTimer); } else if (this.tokens) this.poll();
+    if (this.resting()) { clearTimeout(this.timer); clearTimeout(this.ctxTimer); } else if (!on && this.tokens) this.poll();
   }
+  // 100곡씩 이어 붙이며 트는 긴 목록은 확인을 멈추면 음악이 끊기므로 잠금 중에도 계속 확인한다
+  resting() { return !!this.asleep && !(this.chain?.ids.length > 100); }
   live() { return !!(this.tokens && this.user && this.mp?.playing); }
   // MPRIS 상태를 Web API 응답과 같은 모양으로 바꿔 apply에 넘긴다. 멈춘 동안에는 다른 기기에서 틀 수 있으므로 원래대로 Web API로 확인한다
   async fromMpris(timed) {
     const acts = this.acts, was = this.live(), st = await this.mpris?.read();
     this.mp = st;
-    if (this.asleep) return; // 풀리면 다시 읽는다
+    if (this.resting()) return; // 풀리면 다시 읽는다
     if (!this.tokens || !this.user) { if (timed && this.tokens) this.poll(500); return; }
     if (acts !== this.acts) return; // 읽는 사이 조작했으면 옛 상태일 수 있어 버린다(조작한 뒤 다시 읽는다)
     if (st && (st.playing || was)) {
@@ -173,7 +175,7 @@ class SpotifyPlayer extends EventEmitter {
   // MPRIS는 어느 목록을 트는지 알려 주지 않으므로 곡이 바뀔 때만 한 번 Web API로 확인한다
   async fetchContext(tries = 0) {
     const id = this.s.track?.id;
-    if (!this.live() || this.asleep) return;
+    if (!this.live() || this.resting()) return;
     const p = await this.api('GET', '/me/player?additional_types=track,episode').catch(() => null);
     if (!this.live() || this.s.track?.id !== id) return;
     if (p?.item?.uri === id) { await this.apply(p); return this.fromMpris(); } // 진행 위치는 데스크톱 앱 값이 더 정확하다
@@ -398,11 +400,11 @@ class SpotifyPlayer extends EventEmitter {
   // 곡이 바뀔 때 앱(다음 곡 미리 받기)과 화면(목록)이 함께 물어도 한 번만 보낸다
   nextTracks() {
     const id = this.s.track?.id, q = this.nextReq;
-    if (q?.for === id && Date.now() - q.at < 3000) return q.p;
-    const p = this.loadNext();
-    this.nextReq = { for: id, at: Date.now(), p };
-    p.catch(() => { if (this.nextReq?.p === p) this.nextReq = null; });
-    return p;
+    // 함께 쓴 답이 옛 곡의 대기열이었으면(넘긴 직후) 새로 묻는다
+    if (q?.for === id && Date.now() - q.at < 3000) return q.p.then((r) => (q.stale && this.s.track?.id === id ? this.nextTracks() : r));
+    const req = this.nextReq = { for: id, at: Date.now() }, drop = () => { req.stale = true; if (this.nextReq === req) this.nextReq = null; };
+    req.p = this.loadNext().then((r) => { if (this.queued?.for !== id) drop(); return r; }, (e) => { drop(); throw e; });
+    return req.p;
   }
   async loadNext() {
     while (this.skipping?.play && Date.now() < this.skipping.until) await wait(100); // 방금 고른 곡을 Spotify가 틀기 전에는 대기열이 옛 곡 것이다

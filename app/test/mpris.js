@@ -125,6 +125,13 @@ const mp = (n, x) => ({ playing: true, positionMs: 5000, shuffle: false, repeat:
     assert.ok(m.count() > n, '풀리면 바로 한 번 확인한다');
     if (bus) assert.equal(m.p.state().track.id, 'spotify:track:5', '풀리면 그동안 바뀐 곡을 보여 준다');
     m.p.stop(); }
+  // 100곡이 넘는 목록을 이어 붙이며 트는 중이면 잠가도 이어 붙인다 (아니면 처음 넘긴 100곡 뒤에 음악이 끊긴다)
+  for (const bus of [null, new FakeBus()]) {
+    const m = make(bus), plays = () => m.log.filter((l) => l.k === 'PUT /me/player/play').length, at = (n) => { m.routes['GET /me/player'] = { ...m.routes['GET /me/player'], item: T(n), context: null }; bus?.set(mp(n)); };
+    m.p.start(); at(1); await run(3000); await m.p.playSorted('abc', Array.from({ length: 250 }, (_, i) => `spotify:track:${i + 1}`)); await run(4000);
+    m.p.sleep(true); const n = plays(); at(60); await run(70000);
+    assert.equal(plays(), n + 1, '잠금 중에도 긴 목록을 이어 붙인다' + (bus ? ' (MPRIS)' : ''));
+    m.p.stop(); }
   mock.timers.reset();
   console.log('PASS  MPRIS 연동 · 폴링 줄이기 · 잠금 중 멈춤');
   process.exit(0);

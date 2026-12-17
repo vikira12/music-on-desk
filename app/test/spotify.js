@@ -171,6 +171,7 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     assert.equal(p.state().track.id, 'spotify:track:7', '셔플 중에도 응답 전에 다음 곡으로 바뀜');
     gate(null); await done; routes['GET /me/player'] = playing(7, { shuffle_state: true }); await wait(350); p.skipping = null; }
   // 앨범이나 셔플을 들을 때도, 연달아 눌러도 응답 전에 바로 바뀐다
+  await wait(700); // 앞에서 실패한 대기열 조회의 재시도(0.5초 뒤)가 끼어들지 않게 한다
   for (const shuffle_state of [false, true]) { const id = (n) => T(n).uri, album = { context: { uri: 'spotify:album:zz' }, shuffle_state }; let gates = [];
     const seenShots = []; const spy = (s) => seenShots.push(s); clearTimeout(p.timer); Object.assign(p, { chain: null, skipping: null, guessed: null, queued: null, past: [] }); [11, 12, 13, 14].forEach((n) => p.known.delete(id(n)));
     const color0 = p.colors; p.colors = async () => ['#abcdef', '#abcdef']; routes['GET /me/library/contains'] = (l) => [l.q.uris === id(12)];
@@ -224,6 +225,15 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     await assert.rejects(p.control('POST', '/me/player/next'), /!Spotify가 잠시 응답하지 않아요/);
     assert.equal(log.slice(n).filter((l) => l.k === 'POST /me/player/next').length, 1, '명령은 두 번 보내지 않는다');
     console.error = err0; routes = keep; Object.assign(p, { chain: null, skipping: null, guessed: null }); clearTimeout(p.timer); }
+  // 넘긴 직후 받은 옛 곡의 대기열은 다시 쓰지 않는다 (셔플 중 이전 곡으로 돌아간 뒤에도 다음 곡이 바로 바뀌게)
+  { const keep = { ...routes }, id = (n) => T(n).uri, shuf = { shuffle_state: true, context: null }; Object.assign(p, { chain: null, skipping: null, guessed: null, queued: null, nextReq: null, past: [] }); clearTimeout(p.timer);
+    routes['GET /me/player/queue'] = { currently_playing: T(22), queue: [T(23)] }; routes['GET /me/player'] = playing(21, shuf); routes['POST /me/player/previous'] = routes['POST /me/player/next'] = () => null;
+    await p.apply(playing(21, shuf)); await p.apply(playing(22, shuf)); await wait(30); clearTimeout(p.timer); p.s.progressMs = 0; p.s.at = Date.now();
+    const back = p.prev(), seen = p.nextTracks(); await Promise.all([back, seen]); clearTimeout(p.timer); assert.equal(p.state().track.id, id(21));
+    routes['GET /me/player/queue'] = { currently_playing: T(21), queue: [T(22), T(23)] }; await p.apply(playing(21, shuf)); await wait(30);
+    assert.deepEqual([p.queued.for, p.queued.ids], [id(21), [id(22), id(23)]], '확인되면 대기열을 새로 받는다');
+    const go = p.next(); assert.equal(p.state().track.id, id(22), '다음 곡이 바로 바뀐다'); await go;
+    routes = keep; Object.assign(p, { skipping: null, guessed: null, queued: null, nextReq: null, past: [] }); clearTimeout(p.timer); }
   // 요청 제한: 짧으면 기다렸다 재시도, 한도 초과면 멈추고 알려준다
   let n = 0; routes['GET /search'] = () => (n++ ? { tracks: { items: [T(3)] } } : err(429, { message: 'x' }, { 'retry-after': '1' }));
   assert.equal((await p.search('a')).length, 1);

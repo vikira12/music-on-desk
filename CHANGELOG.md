@@ -2,6 +2,23 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전
+
+2026-12-18 · [yunho09](https://github.com/yunho09) · [PR #7](https://github.com/vikira12/music-on-desk/pull/7)
+
+- 버튼 클릭이 씹히지 않습니다. 누르는 사이 화면이 바뀌거나, 초소형이 펼쳐지는 중에 눌러도 들어갑니다.
+- 가로 바의 펼치기·닫기 버튼을 재생 버튼들의 왼쪽으로 옮겼습니다. 마우스를 올려도 재생 버튼이 밀리지 않습니다.
+- 좋아요 하트가 Spotify의 응답을 기다리지 않고 바로 바뀌고, 방금 누른 재생·셔플·반복이 잠깐 되돌아가지 않습니다. 실패하면 원래대로 돌아갑니다.
+- Spotify가 재생을 거절하면 다른 방법으로 다시 시도하고, 그래도 안 되면 이유를 알려 줍니다.
+- 화면을 잠그거나 절전에 들어가면 재생 상태 확인을 멈춥니다.
+- Linux에서는 Spotify 앱에서 재생 상태를 바로 받아(MPRIS) Spotify 서버에 보내는 요청을 줄였습니다.
+- 트레이 아이콘을 앱 아이콘으로 바꿨습니다.
+
+### 다듬음 ([vikira12](https://github.com/vikira12))
+
+- 셔플 중 이전 곡으로 돌아간 직후에도 다음 곡이 바로 바뀌게 했습니다.
+- 100곡이 넘는 목록을 정렬한 순서로 듣거나 「좋아요 표시한 곡」을 들을 때, 화면을 잠가도 음악이 이어지게 했습니다.
+
 ## [0.3.1](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.1)
 
 2026-12-17 · [yunho09](https://github.com/yunho09) · [PR #5](https://github.com/vikira12/music-on-desk/pull/5), [PR #6](https://github.com/vikira12/music-on-desk/pull/6)
