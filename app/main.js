@@ -92,8 +92,9 @@ function checkSubs(now = new Date()) {
 
 // ---------- 창 위치 ----------
 function relayout() {
-  const a = settings.anchor;
+  let a = settings.anchor;
   const area = screen.getDisplayNearestPoint({ x: Math.round(a.x + 36), y: Math.round(a.y + 36) }).workArea;
+  if (settings.view === 'bar' && settings.flip) { Object.assign(settings, layout.unflip(a, true, area, scale())); a = settings.anchor; } // 가로 바는 뒤집지 않는다
   place = layout.compute(a, settings.flip, area, scale());
   settings.anchor = place.anchor;
   win.setBounds(place.bounds);
@@ -225,6 +226,7 @@ function registerIpc() {
     else if (cmd === 'set' && VALID[a]?.(b)) {
       settings[a] = b;
       saveSettings();
+      if (a === 'view' && b === 'bar' && settings.flip) relayout(); // 뒤집힌 타일에서 바로 펼쳐도 앨범 커버가 왼쪽에 오게
       if (a === 'size') { win.webContents.setZoomFactor(scale()); relayout(); }
       if (a === 'onTop') applyOnTop();
       if (a === 'subs') checkSubs(); else send('settings', uiSettings());

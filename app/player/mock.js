@@ -146,7 +146,8 @@ class MockPlayer extends EventEmitter {
     return this.lists.map((l) => ({ id: l.id, name: l.name, cover: l.cover, count: l.tracks.length, liked: l.id === LIKED, has: l.tracks.some((t) => t.id === trackId) }));
   }
   playlistTracks(id) { return this.list(id).tracks; }
-  upNext() { const q = this.queue, rest = q.tracks.filter((_, i) => i !== q.index).map((t) => t.id); return this.s.shuffle ? rest.reverse() : [...q.tracks.slice(q.index + 1), ...q.tracks.slice(0, q.index)].map((t) => t.id); }
+  nextTracks() { const q = this.queue, rest = q.tracks.filter((_, i) => i !== q.index); return this.s.shuffle ? rest.reverse() : [...q.tracks.slice(q.index + 1), ...q.tracks.slice(0, q.index)]; }
+  upNext() { return this.nextTracks().map((t) => t.id); }
   recent() { return this.history.slice(0, 4); }
   async search(q) {
     await new Promise((r) => setTimeout(r, 250)); // 실제 검색처럼 잠깐 기다림
@@ -164,6 +165,6 @@ class MockPlayer extends EventEmitter {
 }
 
 // 화면에서 부를 수 있는 메서드
-MockPlayer.COMMANDS = ['toggle', 'next', 'prev', 'seek', 'shuffle', 'repeat', 'volume', 'mute', 'playList', 'playSorted', 'playTrack', 'like', 'add', 'remove',
+MockPlayer.COMMANDS = ['toggle', 'next', 'prev', 'seek', 'shuffle', 'repeat', 'volume', 'mute', 'playList', 'playSorted', 'playTrack', 'nextTracks', 'like', 'add', 'remove',
   'createPlaylist', 'createWith', 'updateWith', 'deletePlaylist', 'restorePlaylist', 'playlists', 'playlistTracks', 'upNext', 'recent', 'search', 'login', 'logout', 'retry', 'openApp', 'openTrack'];
 module.exports = { MockPlayer };

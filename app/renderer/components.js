@@ -435,18 +435,22 @@
     let shown = cur > 0 ? [...base.slice(cur), ...base.slice(0, cur)] : base, real = false;
     // Spotify가 실제로 이어 틀 곡(셔플·직접 넣은 대기열)이 알려져 있으면 그 곡들을 지금 곡 바로 아래에 올려, '다음 재생'과 넘겼을 때 나오는 곡이 같게 한다
     const sortedMatch = !!(o.sortedPlay && o.sortedPlay.id === o.panList && o.sortedPlay.mode === mode); // 이 정렬 순서대로 따로 틀어 둔 경우
-    if (playing && mode !== 'shuffle' && !o.shuffle && (mode === 'default' || sortedMatch) && o.panReal?.for === o.track?.id) {
+    if (playing && mode !== 'shuffle' && (o.shuffle || mode === 'default' || sortedMatch) && o.panReal?.for === o.track?.id) { // 셔플 중에도 Spotify가 실제로 이어 틀 곡을 그대로 보여 준다
       const byId = new Map(shown.slice(1).map((r) => [r[0].id, r])), q = [...new Set(o.panReal.ids.map((id) => byId.get(id)).filter(Boolean))];
       if (q.length) { const used = new Set(q); shown = [shown[0], ...q, ...shown.slice(1).filter((r) => !used.has(r))]; real = true; }
     }
     // Spotify는 원래 순서(셔플 중에는 셔플 순서)로 이어 튼다. 보이는 순서가 그와 다르면 '다음 재생'이라고 하지 않는다
     const restLabel = real || mode === 'shuffle' || ((mode === 'default' || sortedMatch) && !o.shuffle) ? '다음 재생' : '이 목록의 다른 곡';
+    // 보고 있는 목록에 지금 곡이 없으면(다른 곳에서 틀었을 때) 맨 위에 '지금 재생 중'과 Spotify가 실제로 이어 틀 '다음 재생'을 따로 보여 준다
+    const qrow = (t) => `<div class="mini-row qrow">${cover(t.cover, '앨범 커버')}<span class="in"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:13px;font-weight:650"><span style="${one}">${esc(t.title)}</span>${badge(t)}</span><span style="font-size:11px;color:var(--text-3);${one}">${esc(t.artist)}</span></span><span class="num" style="font-size:11px;color:var(--text-3)">${fmt(t.durationMs)}</span></span></div>`;
+    const nowBlock = !playing && o.track && o.panReal?.for === o.track.id && o.panReal.tracks?.length
+      ? `<p class="cap pan-sec">지금 재생 중</p>${qrow(o.track)}<p class="cap pan-sec">다음 재생</p>${o.panReal.tracks.slice(0, 5).map(qrow).join('')}<p class="cap pan-sec">${esc(l.name)}</p>` : '';
     const chips = `<div class="pan-chips" role="radiogroup" aria-label="곡 정렬">${[...TRACK_SORTS, ...(o.shuffle && o.panOrder ? [['shuffle', '셔플']] : [])].map(([v, lb]) => `<button class="${v === mode ? 'sel' : ''}" role="radio" aria-checked="${v === mode}" data-act="pan-sort" data-val="${v}">${lb}</button>`).join('')}</div>`;
     const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count}</span></span></button>`).join('')}</div></div>
     <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700"${!bar && o.toast ? ' role="status"' : ''}>${esc(!bar && o.toast ? o.toast.text : l.name)}</span><span class="cap">곡 ${l.count}개</span>${LOGO}</div>${chips}
-      <div class="mini-wheel has-chips" data-wheel data-key="${esc(l.id)}">${shown.map(([t, i], k) => `${playing && k < 2 ? `<p class="cap pan-sec">${k ? restLabel : '지금 재생 중'}</p>` : ''}
+      <div class="mini-wheel has-chips" data-wheel data-key="${esc(l.id)}">${nowBlock}${shown.map(([t, i], k) => `${playing && k < 2 ? `<p class="cap pan-sec">${k ? restLabel : '지금 재생 중'}</p>` : ''}
         <button class="mini-row${o.track?.id === t.id ? ' ctr' : ''}" data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생">${cover(t.cover, '앨범 커버')}
           <span class="in" style="animation-delay:${Math.min(i, 7) * 30}ms"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
             <span style="display:flex;align-items:center;gap:5px;min-width:0;font-size:13px;font-weight:650"><span style="${one}">${esc(t.title)}</span>${badge(t)}</span>

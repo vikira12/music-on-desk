@@ -258,11 +258,13 @@ class SpotifyPlayer extends EventEmitter {
     finally { c.busy = false; }
   }
   // 셔플 중에는 플레이리스트 순서가 아니라 Spotify가 실제로 이어 틀 곡 순서를 쓴다
-  async upNext() {
+  async upNext() { return (await this.nextTracks()).map((t) => t.id); }
+  // 지금 곡 뒤에 Spotify가 실제로 이어 틀 곡들(곡 정보 포함). 보고 있는 목록에 지금 곡이 없을 때 '다음 재생'으로 보여 주고, 셔플 중 다음 곡을 미리 알아 두는 데도 쓴다
+  async nextTracks() {
     const d = await this.api('GET', '/me/player/queue');
-    const ids = (d?.queue || []).map((t) => this.know(toTrack(t))).filter(Boolean).map((t) => t.id);
-    this.queued = { for: d?.currently_playing ? this.know(toTrack(d.currently_playing))?.id : this.s.track?.id, ids }; // 셔플 중 다음 곡을 미리 알아 두는 데 쓴다
-    return ids;
+    const tracks = (d?.queue || []).map((t) => this.know(toTrack(t))).filter(Boolean);
+    this.queued = { for: d?.currently_playing ? this.know(toTrack(d.currently_playing))?.id : this.s.track?.id, ids: tracks.map((t) => t.id) };
+    return tracks;
   }
   playTrack(id) { this.chain = null; return this.control('PUT', '/me/player/play', { uris: [id] }); }
   async like(id, on) {

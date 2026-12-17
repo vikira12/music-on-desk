@@ -311,6 +311,24 @@ async function main() {
     p.playList = real; errors.length = n; await wait(2000); }
   ok('목록에서 줄을 찾아 누름', await rowClick('Summer Static')); await wait(400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
+  // 보고 있는 목록에 지금 곡이 없으면 맨 위에 '지금 재생 중'과 '다음 재생'(Spotify가 실제로 이어 틀 곡)이 따로 보인다
+  { const have = await js(`[...document.querySelectorAll('.mini-pan.right [data-act="pan-song"]')].map((r) => r.textContent.replace(/\\u00a0/g, ' '))`);
+    const others = [...p.tracks.values()].filter((t) => !have.some((h) => h.includes(t.title))).slice(0, 3);
+    ok('시험에 쓸 다른 곡이 있음', others.length === 3);
+    if (others.length === 3) {
+      p.queue = { listId: null, tracks: others, index: 0 }; p.set({ progressMs: 0, playing: true }); await wait(800);
+      const secs = await js(`[...document.querySelectorAll('.mini-pan.right .pan-sec')].map((e) => e.textContent)`);
+      const qs = await js(`[...document.querySelectorAll('.mini-pan.right .qrow')].map((r) => r.textContent.replace(/\\u00a0/g, ' '))`);
+      ok('목록에 지금 곡이 없으면 지금 곡·다음 곡 블록이 보임', secs[0] === '지금 재생 중' && secs[1] === '다음 재생' && qs.length === 3 && qs[0].includes(others[0].title) && qs[1].includes(others[1].title), JSON.stringify({ secs, qs, want: others.map((t) => t.title) }));
+      // 셔플 중에도 목록의 '다음 재생'은 Spotify가 실제로 이어 틀 곡(대기열)과 같다
+      await js(`document.querySelector('.mini-pan.right [data-act="pan-sort"][data-val="default"]')?.click()`); await wait(200);
+      p.queue = { listId: p.queue.listId, tracks: [...p.tracks.values()].slice(0, 6), index: 0 }; p.set({ shuffle: true, playing: true }); await wait(1300);
+      const realIds = p.nextTracks().map((t) => t.title);
+      const shownRows = await js(`[...document.querySelectorAll('.mini-pan.right .qrow, .mini-pan.right [data-act="pan-song"]')].map((r) => r.textContent.replace(/\\s+/g, ' '))`);
+      const pos = realIds.slice(0, 2).map((t) => shownRows.findIndex((r) => r.includes(t)));
+      ok('셔플 중에도 목록의 다음 곡이 실제 대기열 순서와 같음', realIds.length > 1 && pos[0] >= 0 && pos[1] === pos[0] + 1, JSON.stringify({ realIds: realIds.slice(0, 3), shownRows: shownRows.slice(0, 5), pos }));
+      p.set({ shuffle: false }); await wait(300);
+      await rowClick('Summer Static'); await wait(500); } }
   // 초소형 오른쪽 목록의 곡 정렬 칩: 대기열에는 없고, 플레이리스트를 열면 나타난다
   ok('초소형: 곡 정렬 칩', (await has('.mini-pan.right .pan-chips')) && (await text('.mini-pan.right .pan-chips .sel')) === '기본', await text('.mini-pan.right .pan-chips .sel'));
   const rowTitles = () => js(`[...document.querySelectorAll('.mini-pan.right .mini-row .in > span:first-child > span:first-child > span:first-child')].map((e) => e.textContent)`);
@@ -383,7 +401,7 @@ async function main() {
   ok('접고 바로 올려도 목록이 열림 (8회)', misses === 0, misses + '회 안 열림');
   await drag('[data-mini]', 5000, 5000);
   await click('[data-mini]', 800);
-  ok('오른쪽 끝에서는 왼쪽으로 펼침', await has('.bar.flip')); await shot('17-bar-flip');
+  ok('오른쪽 끝에서도 가로 바는 뒤집히지 않고 앨범 커버가 왼쪽', (await has('.bar')) && !(await has('.bar.flip'))); await shot('17-bar-flip');
   // 바 안의 요소끼리 겹치거나 밖으로 나가지 않는지, 스킨 × 방향 × 긴 곡명으로 확인
   const overlaps = `(() => { const b = document.querySelector('.bar'), B = b.getBoundingClientRect(), bad = [];
     const box = (s) => b.querySelector(s).getBoundingClientRect();

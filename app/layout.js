@@ -31,4 +31,10 @@ function fromBox(box, area, scale) {
 function clampBox(box, area) {
   return { ...box, x: clamp(box.x, area.x, area.x + area.width - box.width), y: clamp(box.y, area.y, area.y + area.height - box.height) };
 }
-module.exports = { compute, fromBox, clampBox, WIN, MINI };
+// 가로 바 모드에서는 뒤집지 않는다: 화면 오른쪽 끝이면 바 전체가 들어가도록 왼쪽으로 밀어 넣어 앨범 커버가 항상 왼쪽에 있게 한다
+function unflip(anchor, flip, area, scale) {
+  const x = flip ? anchor.x + (MINI - BAR) * scale : anchor.x; // 뒤집힌 상태의 anchor는 오른쪽 끝 타일이라 바의 왼쪽 끝으로 환산
+  return { flip: false, anchor: { x: clamp(x, area.x, area.x + area.width - (BAR + EDGE) * scale), y: anchor.y } };
+}
+
+module.exports = { compute, fromBox, clampBox, unflip, WIN, MINI };
