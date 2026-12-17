@@ -2,6 +2,19 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전 (아직 배포 파일 없음)
+
+2026-12-17 · [yunho09](https://github.com/yunho09) · [PR #5](https://github.com/vikira12/music-on-desk/pull/5)
+
+- 보고 있는 플레이리스트에 지금 곡이 없어도, 초소형·바 목록 맨 위에 「지금 재생 중」 곡과 「다음 재생」 곡(최대 5개)이 보입니다.
+- 셔플 중에도 초소형·바 목록의 「다음 재생」에 실제로 이어질 곡이 보입니다.
+- 화면 오른쪽 끝에서도 가로 바가 뒤집히지 않아 앨범 커버가 항상 왼쪽에 있습니다.
+
+### 다듬음 ([vikira12](https://github.com/vikira12))
+
+- 다음 곡으로 넘긴 직후 「다음 재생」에 지금 곡이 다시 나오지 않게 했습니다.
+- 화면 오른쪽 끝에 둔 초소형은 바로 펼쳤다 접어도 제자리로 돌아옵니다.
+
 ## [0.3.0](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.0)
 
 2026-12-16 ~ 12-17 · [yunho09](https://github.com/yunho09) · [PR #1](https://github.com/vikira12/music-on-desk/pull/1), [PR #2](https://github.com/vikira12/music-on-desk/pull/2), [PR #3](https://github.com/vikira12/music-on-desk/pull/3), [PR #4](https://github.com/vikira12/music-on-desk/pull/4)
@@ -20,7 +33,6 @@
 - 초소형·바 목록을 닫았다가 다시 열어도 마지막에 고른 플레이리스트와 정렬이 유지됩니다.
 - 초소형 목록 위쪽의 빈 공간을 없앴습니다. (PR #2)
 - 재생 중 GPU를 덜 쓰도록 LP 원판, 이퀄라이저, 배경 글로우 애니메이션의 프레임 수를 줄였습니다. Ubuntu 데모 모드에서 GPU 프로세스가 약 14%에서 7%로 줄었고, Windows에서는 재 보지 않았습니다. (PR #3)
-
 - 다음 곡으로 넘기거나 플레이리스트를 바꾸면 Spotify의 응답을 기다리지 않고 화면이 먼저 바뀝니다. (PR #4)
 
 ### 고침

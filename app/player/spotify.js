@@ -262,8 +262,11 @@ class SpotifyPlayer extends EventEmitter {
   // 지금 곡 뒤에 Spotify가 실제로 이어 틀 곡들(곡 정보 포함). 보고 있는 목록에 지금 곡이 없을 때 '다음 재생'으로 보여 주고, 셔플 중 다음 곡을 미리 알아 두는 데도 쓴다
   async nextTracks() {
     const d = await this.api('GET', '/me/player/queue');
-    const tracks = (d?.queue || []).map((t) => this.know(toTrack(t))).filter(Boolean);
-    this.queued = { for: d?.currently_playing ? this.know(toTrack(d.currently_playing))?.id : this.s.track?.id, ids: tracks.map((t) => t.id) };
+    let tracks = (d?.queue || []).map((t) => this.know(toTrack(t))).filter(Boolean), now = d?.currently_playing ? this.know(toTrack(d.currently_playing))?.id : this.s.track?.id;
+    // 넘긴 직후에는 화면이 Spotify보다 앞서 있어 지금 곡이 아직 대기열에 있다. 지금 곡까지는 빼야 '다음 재생'에 다시 나오지 않는다
+    const cur = this.s.track?.id, at = now === cur ? -1 : tracks.findIndex((t) => t.id === cur);
+    if (at >= 0) { tracks = tracks.slice(at + 1); now = cur; }
+    this.queued = { for: now, ids: tracks.map((t) => t.id) };
     return tracks;
   }
   playTrack(id) { this.chain = null; return this.control('PUT', '/me/player/play', { uris: [id] }); }

@@ -148,7 +148,11 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
   assert.equal((await p.playlistTracks('big')).length, 650, '500곡이 넘는 목록도 끝까지 읽는다');
   // 다음에 나올 곡: Spotify의 재생목록(/me/player/queue) 순서 그대로
   routes['GET /me/player/queue'] = () => ({ currently_playing: T(1), queue: [T(7), T(3), T(9)] });
+  p.s.track = p.know({ ...p.s.track, id: T(1).uri }); // 화면과 Spotify가 같은 곡(곡1)일 때
   assert.deepEqual(await p.upNext(), [T(7), T(3), T(9)].map((t) => t.uri || t.id), '재생목록 순서대로 id를 돌려준다');
+  // 화면은 이미 곡7로 넘겼는데 Spotify는 아직 곡1이라고 답할 때
+  { const t0 = p.s.track; p.s.track = p.know({ ...t0, id: T(7).uri });
+    assert.deepEqual(await p.upNext(), [T(3).uri, T(9).uri], '지금 곡이 다음 재생에 다시 나오지 않는다'); assert.equal(p.queued.for, T(7).uri); p.s.track = t0; }
   // next를 안 주고 limit도 50으로 줄여 주는 서버에서도 끝까지 읽는다
   routes['GET /playlists/cap/items'] = (l) => { const o = Number(l.q.offset || 0), n = Math.max(0, Math.min(50, 599 - o)); return { total: 599, items: Array.from({ length: n }, (_, i) => ({ added_at: '2026-01-01T00:00:00Z', item: T(5000 + o + i) })), next: null }; };
   assert.equal((await p.playlistTracks('cap')).length, 599, 'next가 없어도 total까지 읽는다');

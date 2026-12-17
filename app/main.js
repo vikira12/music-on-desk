@@ -17,7 +17,7 @@ if (LINUX) app.commandLine.appendSwitch('ozone-platform', 'x11');
 if (!LINUX && path.basename(app.getPath('userData')) === NAME) app.setPath('userData', path.join(app.getPath('appData'), OLD_NAME));
 
 const SCALES = { s: 0.9, m: 1, l: 1.15 };
-const DEFAULTS = { skin: 'vinyl', mode: 'dark', shape: 'tile', size: 'm', alpha: 100, onTop: true, listOrder: [], trackSort: 'default', view: 'bar', anchor: null, flip: false, recentSearches: [], drafts: [], subs: [], notified: {} };
+const DEFAULTS = { skin: 'vinyl', mode: 'dark', shape: 'tile', size: 'm', alpha: 100, onTop: true, listOrder: [], trackSort: 'default', view: 'bar', anchor: null, flip: false, home: null, recentSearches: [], drafts: [], subs: [], notified: {} };
 const VALID = {
   skin: (v) => ['vinyl', 'glass', 'mono'].includes(v), mode: (v) => ['system', 'light', 'dark'].includes(v),
   shape: (v) => ['tile', 'lp'].includes(v), size: (v) => v in SCALES, alpha: (v) => v >= 40 && v <= 100,
@@ -94,7 +94,7 @@ function checkSubs(now = new Date()) {
 function relayout() {
   let a = settings.anchor;
   const area = screen.getDisplayNearestPoint({ x: Math.round(a.x + 36), y: Math.round(a.y + 36) }).workArea;
-  if (settings.view === 'bar' && settings.flip) { Object.assign(settings, layout.unflip(a, true, area, scale())); a = settings.anchor; } // 가로 바는 뒤집지 않는다
+  if (settings.view === 'bar' && settings.flip) { Object.assign(settings, layout.unflip(a, true, area, scale()), { home: a }); a = settings.anchor; } // 가로 바는 뒤집지 않는다. home: 접으면 돌아갈 초소형 자리
   place = layout.compute(a, settings.flip, area, scale());
   settings.anchor = place.anchor;
   win.setBounds(place.bounds);
@@ -102,8 +102,8 @@ function relayout() {
   saveSettings();
 }
 function dropAt(box) {
-  const area = screen.getDisplayMatching(roundRect(box)).workArea;
-  Object.assign(settings, layout.fromBox(layout.clampBox(box, area), area, scale()));
+  const area = screen.getDisplayMatching(roundRect(box)).workArea, b = layout.clampBox(box, area);
+  Object.assign(settings, settings.view === 'bar' ? layout.unflip(b, false, area, scale()) : layout.fromBox(b, area, scale()), { home: null });
   relayout();
 }
 const roundRect = (r) => ({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) });
@@ -226,6 +226,7 @@ function registerIpc() {
     else if (cmd === 'set' && VALID[a]?.(b)) {
       settings[a] = b;
       saveSettings();
+      if (a === 'view' && b === 'mini' && settings.home) { Object.assign(settings, { anchor: settings.home, flip: true, home: null }); relayout(); } // 오른쪽 끝에서 펼쳤던 초소형은 접을 때 제자리로
       if (a === 'view' && b === 'bar' && settings.flip) relayout(); // 뒤집힌 타일에서 바로 펼쳐도 앨범 커버가 왼쪽에 오게
       if (a === 'size') { win.webContents.setZoomFactor(scale()); relayout(); }
       if (a === 'onTop') applyOnTop();

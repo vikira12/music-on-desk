@@ -100,6 +100,7 @@
   }
   function morph(kind) {
     const tile = S.shape === 'tile';
+    if (kind === 'shrink') api.ui('set', 'view', 'mini'); // 접히는 쪽(왼쪽·오른쪽)이 먼저 정해지게
     go(kind);
     tMorph = setTimeout(() => (kind === 'grow' ? go('bar', tile ? 'unfold-tile' : 'unfold') : go('mini', tile ? '' : 'in')), kind === 'grow' ? 420 : 240);
   }

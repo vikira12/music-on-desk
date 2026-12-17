@@ -400,6 +400,10 @@ async function main() {
   }
   ok('접고 바로 올려도 목록이 열림 (8회)', misses === 0, misses + '회 안 열림');
   await drag('[data-mini]', 5000, 5000);
+  { const home = { ...ctx.place.anchor };
+    await click('[data-mini]', 800); const bar = ctx.place.anchor.x;
+    await click('[data-act="cover"]', 700);
+    ok('오른쪽 끝의 초소형은 펼쳤다 접어도 제자리', bar < home.x && ctx.place.anchor.x === home.x && ctx.place.anchor.y === home.y && (await has('[data-mini]')), JSON.stringify({ home, bar, now: ctx.place.anchor })); }
   await click('[data-mini]', 800);
   ok('오른쪽 끝에서도 가로 바는 뒤집히지 않고 앨범 커버가 왼쪽', (await has('.bar')) && !(await has('.bar.flip'))); await shot('17-bar-flip');
   // 바 안의 요소끼리 겹치거나 밖으로 나가지 않는지, 스킨 × 방향 × 긴 곡명으로 확인
