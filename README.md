@@ -119,7 +119,7 @@ WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(
 | 사람 | 한 일 |
 |---|---|
 | [vikira12](https://github.com/vikira12) | 앱 기획과 개발, 화면 디자인, Spotify 연결, 멜론 가져오기, 구독 알림, Windows·Linux 지원과 배포 |
-| [yunho09](https://github.com/yunho09) | Linux(GNOME) 창 동작 개선, 곡 정렬, 플레이리스트 순서 바꾸기, 가로 바 목록, 긴 플레이리스트 읽기, 바 셔플 버튼, 로그인 유지 보강, 재생 중 GPU 사용 줄이기, 정렬한 순서대로 재생, 실제 다음 곡 표시, 곡 넘김 반응 개선, 초소형 멈춤 버튼 ([PR #1](https://github.com/vikira12/music-on-desk/pull/1), [PR #2](https://github.com/vikira12/music-on-desk/pull/2), [PR #3](https://github.com/vikira12/music-on-desk/pull/3), [PR #4](https://github.com/vikira12/music-on-desk/pull/4), [PR #5](https://github.com/vikira12/music-on-desk/pull/5), [PR #6](https://github.com/vikira12/music-on-desk/pull/6)) |
+| [yunho09](https://github.com/yunho09) | Linux(GNOME) 창 동작 개선, 곡 정렬, 플레이리스트 순서 바꾸기, 가로 바 목록, 긴 플레이리스트 읽기, 바 셔플 버튼, 로그인 유지 보강, 재생 중 GPU 사용 줄이기, 정렬한 순서대로 재생, 실제 다음 곡 표시, 곡 넘김 반응 개선, 초소형 멈춤 버튼, 버튼 클릭 씹힘 수정, 재생 오류 대처, Linux 요청 줄이기 ([PR #1](https://github.com/vikira12/music-on-desk/pull/1), [PR #2](https://github.com/vikira12/music-on-desk/pull/2), [PR #3](https://github.com/vikira12/music-on-desk/pull/3), [PR #4](https://github.com/vikira12/music-on-desk/pull/4), [PR #5](https://github.com/vikira12/music-on-desk/pull/5), [PR #6](https://github.com/vikira12/music-on-desk/pull/6), [PR #7](https://github.com/vikira12/music-on-desk/pull/7)) |
 
 버전별 자세한 내용은 [변경 내역](CHANGELOG.md)에 있습니다.
 

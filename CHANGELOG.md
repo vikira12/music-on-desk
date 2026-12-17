@@ -2,7 +2,7 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
-## 다음 버전
+## [0.3.2](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.2)
 
 2026-12-18 · [yunho09](https://github.com/yunho09) · [PR #7](https://github.com/vikira12/music-on-desk/pull/7)
 
