@@ -24,7 +24,9 @@
     if (scrub?.kind === 'seek') return scrub.f * P.track.durationMs;
     return Math.min(P.track.durationMs, P.progressMs + (P.playing && P.status === 'ready' ? Date.now() - P.at : 0));
   };
-  const reason = (e) => /Error: !(.+)$/.exec(e.message)?.[1] || '요청을 처리하지 못했어요';
+  const reason = (e) => /Error: !(.+)$/.exec(e.message)?.[1]
+    || (/Restriction violated/i.test(e.message) ? '지금은 그 곡을 바로 틀 수 없어요. Spotify 앱에서 한 번 재생한 뒤 다시 눌러 보세요'
+      : /fetch failed|Failed to fetch|net::ERR_/i.test(e.message) ? '인터넷 연결을 확인해 주세요' : '요청을 처리하지 못했어요');
   async function call(cmd, ...args) {
     try { return await api.player(cmd, ...args); } catch (e) { console.error(cmd, e); flash(reason(e)); throw e; }
   }

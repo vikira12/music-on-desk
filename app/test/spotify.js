@@ -185,6 +185,32 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     assert.equal(seenShots.length, 3, '누를 때마다 화면은 한 번만 바뀐다'); p.off('state', spy);
     routes['GET /me/player/queue'] = { currently_playing: T(12), queue: [T(13)] }; routes['GET /me/player'] = playing(12, album);
     gates.forEach((g) => g(null)); await Promise.all([a, b, c]); await wait(400); assert.equal(p.state().track.id, id(12)); p.colors = color0; p.skipping = null; clearTimeout(p.timer); }
+  // 403 Restriction violated: 기기를 깨운 뒤 한 번 더, 목록째로 계속 거절하면 곡을 따로 넘겨 틀고, 끝까지 안 되면 이유를 알린다
+  { const id = (n) => T(n).uri, keep = { ...routes }, errs = [], err0 = console.error; console.error = (...a) => errs.push(a.join(' '));
+    const no = () => err(403, { message: 'Player command failed: Restriction violated', reason: 'UNKNOWN' });
+    Object.assign(p, { chain: null, skipping: null, guessed: null }); clearTimeout(p.timer);
+    p.cache.set('t:abc', { until: Date.now() + 300000, value: Promise.resolve([1, 2, 3].map((n) => p.know({ id: id(n), title: '곡' + n, artist: '가', cover: 'c', durationMs: 200000 }))) });
+    routes['GET /me/player/devices'] = { devices: [{ id: 'pc', type: 'Computer', is_active: true }] }; routes['PUT /me/player'] = () => null;
+    routes['PUT /me/player/play'] = (l) => (l.q.device_id ? null : no()); log.length = 0;
+    await p.playList('abc', 1, undefined, id(2));
+    assert.deepEqual(log.filter((l) => /^PUT \/me\/player(\/play)?$/.test(l.k)).map((l) => [l.k, l.q.device_id || '', JSON.parse(l.body).context_uri || JSON.parse(l.body).device_ids?.[0]]),
+      [['PUT /me/player/play', '', 'spotify:playlist:abc'], ['PUT /me/player', '', 'pc'], ['PUT /me/player/play', 'pc', 'spotify:playlist:abc']], '기기를 깨운 뒤 같은 명령을 한 번 더 보낸다');
+    routes['PUT /me/player/play'] = (l) => (JSON.parse(l.body).context_uri ? no() : null); log.length = 0; p.skipping = null;
+    await p.playList('abc', 2, undefined, id(3));
+    assert.deepEqual(JSON.parse(log.findLast((l) => l.k === 'PUT /me/player/play').body).uris, [3, 1, 2].map(id), '목록째로 안 되면 누른 곡부터 따로 넘겨 튼다');
+    assert.deepEqual([p.state().track.id, p.state().context.listId], [id(3), 'abc']);
+    routes['PUT /me/player/play'] = no; p.skipping = null; p.chain = null;
+    await assert.rejects(p.playTrack(id(1)), /!지금은 Spotify가 그 곡을 바로 틀지 못해요/, '끝까지 거절하면 이유를 알린다');
+    const line = errs.findLast((e) => e.startsWith('재생 명령 실패'));
+    assert.ok(line.includes('PUT /me/player/play uris×1 403') && !line.includes('spotify:track') && !line.includes('pc'), '로그에는 명령 모양만 남긴다: ' + line);
+    routes['PUT /me/player/pause'] = no; await p.control('PUT', '/me/player/pause', null, { playing: false }); // 이미 멈춰 있어 거절한 것이면 조용히 넘어간다
+    // 조회가 502로 실패하면 한 번 더 해 본다
+    let n = 0; routes['GET /search'] = () => (n++ ? { tracks: { items: [T(4)] } } : err(502, { message: 'Bad gateway.' }));
+    assert.equal((await p.search('a')).length, 1);
+    routes['POST /me/player/next'] = () => err(502, { message: 'Bad gateway.' }); n = log.length;
+    await assert.rejects(p.control('POST', '/me/player/next'), /!Spotify가 잠시 응답하지 않아요/);
+    assert.equal(log.slice(n).filter((l) => l.k === 'POST /me/player/next').length, 1, '명령은 두 번 보내지 않는다');
+    console.error = err0; routes = keep; Object.assign(p, { chain: null, skipping: null, guessed: null }); clearTimeout(p.timer); }
   // 요청 제한: 짧으면 기다렸다 재시도, 한도 초과면 멈추고 알려준다
   let n = 0; routes['GET /search'] = () => (n++ ? { tracks: { items: [T(3)] } } : err(429, { message: 'x' }, { 'retry-after': '1' }));
   assert.equal((await p.search('a')).length, 1);

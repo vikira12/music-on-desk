@@ -307,7 +307,7 @@ async function main() {
   { const real = p.playList, n = errors.length;
     p.playList = async () => { throw new Error('Player command failed: Restriction violated'); };
     ok('목록에서 줄을 찾음', await rowClick('Night Bus')); await wait(300);
-    ok('초소형: 재생이 거절되면 목록 머리에 알림', (await text('.mini-pan.right .mini-pan-head [role="status"]')) === '요청을 처리하지 못했어요', await text('.mini-pan.right .mini-pan-head'));
+    ok('초소형: 재생이 거절되면 목록 머리에 이유를 알림', /^지금은 그 곡을 바로 틀 수 없어요/.test(await text('.mini-pan.right .mini-pan-head [role="status"]')), await text('.mini-pan.right .mini-pan-head'));
     p.playList = real; errors.length = n; await wait(2000); }
   ok('목록에서 줄을 찾아 누름', await rowClick('Summer Static')); await wait(400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');

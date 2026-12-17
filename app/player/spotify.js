@@ -110,10 +110,13 @@ class SpotifyPlayer extends EventEmitter {
   async api(method, path, body, tries = 0) {
     const token = await this.access();
     if (Date.now() < (this.blockedUntil || 0)) throw new ApiError(429, '!Spotify 요청이 많아 잠시 쉬는 중이에요');
+    // 조회는 잠깐 끊기거나 Spotify가 502 등을 주면 한 번 더 해 본다 (명령은 두 번 실행될 수 있어 다시 보내지 않는다)
+    const again = !tries && method === 'GET';
     const r = await this.fetch(path.startsWith('http') ? path : API + path, {
       method, signal: AbortSignal.timeout(15000),
       headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'ko-KR,ko;q=0.9', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined
-    });
+    }).catch((e) => { if (!again || e.name === 'TimeoutError') throw e; return null; });
+    if (!r || (r.status >= 500 && again)) { await wait(500); return this.api(method, path, body, 1); }
     const text = await r.text();
     let d = null; try { d = text ? JSON.parse(text) : null; } catch { /* 재생 명령은 JSON이 아닌 본문을 주기도 한다 */ }
     if (r.ok) return r.status === 204 ? null : d;
@@ -126,6 +129,7 @@ class SpotifyPlayer extends EventEmitter {
       throw new ApiError(429, reason === 'QUOTA_EXCEEDED' ? '!Spotify 사용 한도에 닿았어요. 나중에 다시 해 주세요' : '!Spotify 요청이 많아 잠시 쉬는 중이에요', reason);
     }
     if (r.status === 403 && /premium/i.test(`${reason} ${d?.error?.message}`)) throw new ApiError(403, '!이 기능은 Spotify Premium이 필요해요', reason);
+    if (r.status >= 500) throw new ApiError(r.status, '!Spotify가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요', reason);
     throw new ApiError(r.status, d?.error?.message || `HTTP ${r.status}`, reason);
   }
 
@@ -259,13 +263,25 @@ class SpotifyPlayer extends EventEmitter {
     try {
       if (local) { try { return await this.mpris.call(...bus); } catch (e) { console.error('MPRIS', e.message); } } // 실패하면 Web API로 보낸다
       await this.api(method, path, body).catch(async (e) => {
-        if (e.status !== 404) throw e;
+        // 403 Restriction violated: 막 켜졌거나 쉬고 있는 기기는 명령을 거절하기도 한다. 기기를 깨운 뒤 한 번 더 보낸다
+        const stuck = e.status === 403 && /restrict/i.test(e.message);
+        if (e.status !== 404 && !stuck) throw e;
         const { devices } = await this.api('GET', '/me/player/devices');
-        const d = devices.find((x) => x.type === 'Computer') || devices[0];
+        const d = (stuck && devices.find((x) => x.is_active)) || devices.find((x) => x.type === 'Computer') || devices[0];
         if (!d) { this.set({ status: 'nodevice', playing: false }); throw new ApiError(404, '!Spotify 앱을 켜주세요'); }
-        if (path === '/me/player/play' && !body && this.s.track) body = { uris: [this.s.track.id], position_ms: Math.round(this.position()) };
-        await this.api(method, `${path}${path.includes('?') ? '&' : '?'}device_id=${d.id}`, body);
+        if (stuck) await this.api('PUT', '/me/player', { device_ids: [d.id], play: false }).catch(() => {});
+        else if (path === '/me/player/play' && !body && this.s.track) body = { uris: [this.s.track.id], position_ms: Math.round(this.position()) };
+        await this.api(method, `${path}${path.includes('?') ? '&' : '?'}device_id=${d.id}`, body).catch((e2) => {
+          if (!(e2.status === 403 && /restrict/i.test(e2.message))) throw e2;
+          if (!body && /\/(play|pause)$/.test(path)) return; // 이미 그 상태라 거절한 것일 수 있다. 곧 다시 확인해 화면을 맞춘다
+          throw Object.assign(new ApiError(403, '!지금은 Spotify가 그 곡을 바로 틀지 못해요. Spotify 앱에서 한 번 재생한 뒤 다시 눌러 보세요', e2.reason), { restricted: true });
+        });
       });
+    } catch (e) {
+      // 다음에 원인을 찾을 수 있게 명령의 모양만 남긴다 (토큰·곡 id·기기 id는 남기지 않는다)
+      const shape = body ? Object.entries(body).map(([k, v]) => (Array.isArray(v) ? `${k}×${v.length}` : k === 'context_uri' ? `${k}(${String(v).split(':')[1]})` : k)).join(',') : '-';
+      console.error('재생 명령 실패', method, path.split('?')[0], shape, e.status || '', e.reason || '', e.message);
+      throw e;
     } finally { this.poll(/\/(next|previous)$/.test(path) || (body && this.skipping?.play) ? 150 : 500, local); }
   }
   toggle() { const on = !this.s.playing; return this.control('PUT', `/me/player/${on ? 'play' : 'pause'}`, null, { playing: on }, [on ? 'Play' : 'Pause']); }
@@ -325,10 +341,15 @@ class SpotifyPlayer extends EventEmitter {
     const t = this.known.get(id) || (await this.playlistTracks(listId))[index];
     if (!t) return;
     return this.playNow(t, listId, posMs, async (latest) => {
-      if (listId !== LIKED) { this.ctx = { uri: `spotify:playlist:${listId}` }; return this.control('PUT', '/me/player/play', { context_uri: `spotify:playlist:${listId}`, offset: { uri: t.id }, ...(Number.isFinite(posMs) ? { position_ms: Math.max(0, Math.round(posMs)) } : {}) }); }
-      // 좋아요 목록은 따로 넘겨 튼다(이어 붙이며 계속 틀어진다)
-      const ids = (await this.playlistTracks(LIKED)).map((x) => x.id), at = ids.indexOf(t.id);
-      if (latest()) return this.sendUris(at < 0 ? [t.id] : [...ids.slice(at), ...ids.slice(0, at)], posMs, LIKED); // 받는 사이 다른 곡을 눌렀으면 그만둔다
+      const byUris = async () => { // 곡을 따로 넘겨 튼다(이어 붙이며 계속 틀어진다)
+        const ids = (await this.playlistTracks(listId)).map((x) => x.id), at = ids.indexOf(t.id);
+        if (latest()) return this.sendUris(at < 0 ? [t.id] : [...ids.slice(at), ...ids.slice(0, at)], posMs, listId); // 받는 사이 다른 곡을 눌렀으면 그만둔다
+      };
+      if (listId === LIKED) return byUris(); // 좋아요 목록은 목록(context)으로 틀 수 없다
+      this.ctx = { uri: `spotify:playlist:${listId}` };
+      // 목록째로 틀기를 거절하면(403 Restriction violated) 곡을 따로 넘겨 한 번 더 틀어 본다
+      return this.control('PUT', '/me/player/play', { context_uri: `spotify:playlist:${listId}`, offset: { uri: t.id }, ...(Number.isFinite(posMs) ? { position_ms: Math.max(0, Math.round(posMs)) } : {}) })
+        .catch((e) => { if (!e.restricted || !latest()) throw e; return byUris(); });
     });
   }
   // 보이는 정렬 순서대로 튼다 (renderer가 순서대로 만든 곡 id)
