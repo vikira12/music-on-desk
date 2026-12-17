@@ -168,9 +168,14 @@ class SpotifyPlayer extends EventEmitter {
     const listId = this.chain ? this.chain.listId : p.context?.uri?.match(/^spotify:playlist:(\w+)$/)?.[1] || (/:collection$/.test(p.context?.uri || '') ? LIKED : null);
     const vol = p.device?.volume_percent;
     Object.assign(this.s, { progressMs: p.progress_ms || 0, at: Date.now() });
-    if (fresh) { const [colors, liked] = await Promise.all([this.colors(track.cover).catch(() => null), this.isLiked(track.id).catch(() => false)]);
-      if (seq !== this.seq) { if (this.s.track?.id === track.id) this.guessed = track.id; return; } // 받는 사이 다른 조작이 있었으면 덮어쓰지 않고 다음 확인 때 다시 받는다
-      track.colors = colors; this.s.liked = liked; }
+    if (fresh) { // 새 곡은 색·좋아요를 기다리지 않고 먼저 보여 주고, 받으면 채운다
+      track.colors = old?.colors || null;
+      if (!same) this.s.liked = false;
+      Promise.all([this.colors(track.cover).catch(() => null), this.isLiked(track.id).catch(() => false)]).then(([colors, liked]) => {
+        if (this.s.track?.id !== track.id) return; // 그 사이 다른 곡으로 바뀌었으면 버린다
+        this.set({ track: { ...this.s.track, colors: colors || this.s.track.colors }, liked });
+      });
+    }
     this.set({
       status: 'ready', track, playing: p.is_playing, listId, shuffle: !!p.shuffle_state, repeat: { context: 'all', track: 'one' }[p.repeat_state] || 'off',
       ...(vol == null ? {} : vol === 0 && this.s.muted ? {} : { volume: vol, muted: false })
@@ -189,6 +194,8 @@ class SpotifyPlayer extends EventEmitter {
       this.set({ status: 'ready', playing: false, track: t, progressMs: 0, liked: await this.isLiked(t.id).catch(() => false) });
     } else this.set({ status: 'ready', playing: false });
   }
+  // 이미 받아 둔 값만 돌려준다. 아직 받는 중이거나 실패했으면 null
+  async ready(p) { try { return await Promise.race([p, Promise.resolve(null)]); } catch { return null; } }
   async isLiked(id) { return /^spotify:(track|episode):/.test(id) ? !!(await this.api('GET', `/me/library/contains?uris=${encodeURIComponent(id)}`))?.[0] : false; }
 
   // ---- 조작 ----
@@ -215,7 +222,7 @@ class SpotifyPlayer extends EventEmitter {
     const cur = this.s.track, ctx = this.s.listId;
     let guess = null;
     if (cur && !this.s.shuffle && this.s.repeat !== 'one') {
-      const list = this.chain ? this.chain.ids.map((id) => this.known.get(id)) : ctx ? await this.cache.get('t:' + ctx)?.value.catch(() => null) : null;
+      const list = this.chain ? this.chain.ids.map((id) => this.known.get(id)) : ctx ? await this.ready(this.cache.get('t:' + ctx)?.value) : null; // 목록을 아직 받는 중이면 기다리지 않고 바로 보낸다
       const at = list ? list.findIndex((t) => t?.id === cur.id) : -1;
       const to = at + step, inside = to >= 0 && to < list?.length;
       if (at >= 0 && list.length > 1 && (inside || this.s.repeat === 'all')) guess = list[(to + list.length) % list.length]; // 목록 끝에서는 반복일 때만 처음으로 돌아간다
