@@ -484,11 +484,11 @@
     repeat: () => run('repeat', { off: 'all', all: 'one', one: 'off' }[P.repeat]),
     mute: () => run('mute', !P.muted),
     like: async () => {
-      const id = P.track.id, on = !P.liked;
-      try { await call('like', id, on); } catch { return; }
-      loadLists();
+      const id = P.track.id, on = !P.liked; // 하트는 앱이 바로 바꾸고, 알림도 응답을 기다리지 않는다 (실패하면 이유로 바뀐다)
       if (on) flash('좋아요 추가됨', () => run('like', id, false).then(() => loadLists()));
       else { ui.toast = null; render(); }
+      try { await call('like', id, on); } catch { return; }
+      loadLists();
     },
     undo: () => { const u = ui.toast?.undo; clearTimeout(tToast); ui.toast = null; render(); u?.(); },
     cover: () => morph('shrink'),

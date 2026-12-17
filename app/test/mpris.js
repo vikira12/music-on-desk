@@ -89,6 +89,22 @@ const mp = (n, x) => ({ playing: true, positionMs: 5000, shuffle: false, repeat:
     assert.ok(paused >= 2 && paused <= 4, '멈춘 동안은 10초마다 확인: ' + paused);
     m.p.stop(); }
 
+  // 곡이 바뀔 때 요청 줄이기: 다음 곡으로 미리 확인한 좋아요는 다시 묻지 않고, 받아 둔 목록 안에서 넘어가면 목록을 다시 묻지 않는다
+  { const bus = new FakeBus(), m = make(bus), keys = (n) => m.log.slice(n).map((l) => l.k).sort();
+    m.routes['GET /me/player/queue'] = () => ({ currently_playing: m.routes['GET /me/player'].item, queue: [T(Number(m.routes['GET /me/player'].item.uri.split(':')[2]) + 1)] });
+    m.routes['GET /playlists/abc/items'] = { items: [1, 2, 3, 4].map((n) => ({ item: T(n) })), next: null };
+    m.p.start(); bus.set(mp(1)); await run(3000); await m.p.playlistTracks('abc');
+    let n = m.count(); m.routes['GET /me/player'] = { ...m.routes['GET /me/player'], item: T(2) }; bus.set(mp(2, { positionMs: 0 })); await run(10000);
+    assert.deepEqual(keys(n), ['GET /me/library/contains', 'GET /me/player/queue'], '좋아요는 다음 곡(곡3) 것만, 목록 확인 없음: ' + keys(n));
+    // 창을 숨긴 동안에는 곡이 바뀌어도 Web API를 쓰지 않고, 다시 보이면 한 번에 받는다
+    m.p.visible = false; n = m.count(); m.routes['GET /me/player'] = { ...m.routes['GET /me/player'], item: T(9) }; bus.set(mp(9, { positionMs: 0 })); await run(70000);
+    assert.equal(m.p.state().track.id, 'spotify:track:9', '숨겨도 곡은 바로 바뀐다');
+    assert.deepEqual(keys(n), [], '숨긴 동안 Web API 0개: ' + keys(n));
+    m.p.visible = true; m.p.poll(); await run(3000);
+    assert.deepEqual(keys(n), ['GET /me/library/contains', 'GET /me/library/contains', 'GET /me/player', 'GET /me/player/queue'], '다시 보이면 좋아요·목록·대기열을 받는다: ' + keys(n));
+    assert.equal(m.p.state().context.listId, 'abc');
+    m.p.stop(); }
+
   // 정렬한 순서로 틀기(100곡씩 이어 붙이기)는 MPRIS로 받아도 그대로 된다
   { const bus = new FakeBus(), m = make(bus); m.p.start(); bus.set(mp(1)); await run(3000);
     const ids = Array.from({ length: 250 }, (_, i) => `spotify:track:${i + 1}`), plays = () => m.log.filter((l) => l.k === 'PUT /me/player/play');

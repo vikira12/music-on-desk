@@ -185,6 +185,19 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     assert.equal(seenShots.length, 3, '누를 때마다 화면은 한 번만 바뀐다'); p.off('state', spy);
     routes['GET /me/player/queue'] = { currently_playing: T(12), queue: [T(13)] }; routes['GET /me/player'] = playing(12, album);
     gates.forEach((g) => g(null)); await Promise.all([a, b, c]); await wait(400); assert.equal(p.state().track.id, id(12)); p.colors = color0; p.skipping = null; clearTimeout(p.timer); }
+  // 좋아요·셔플은 응답 전에 바로 바뀌고, 그 직후 Spotify가 옛 상태를 알려 줘도 되돌아가지 않는다. 실패하면 되돌린다
+  { const keep = { ...routes }; let gate; Object.assign(p, { chain: null, skipping: null, guessed: null }); clearTimeout(p.timer);
+    routes['GET /me/player'] = playing(1); await p.apply(playing(1)); p.s.liked = false;
+    routes['PUT /me/library'] = () => new Promise((r) => { gate = r; });
+    const a = p.like(T(1).uri, true); await wait(5);
+    assert.equal(p.state().liked, true, '하트가 응답 전에 바뀐다'); gate(null); await a;
+    routes['DELETE /me/library'] = () => err(500, { message: 'x' }); await assert.rejects(p.like(T(1).uri, false));
+    assert.equal(p.state().liked, true, '실패하면 하트를 되돌린다');
+    routes['PUT /me/player/shuffle'] = () => null; await p.shuffle(true);
+    await p.apply(playing(1)); assert.equal(p.state().shuffle, true, '방금 켠 셔플을 옛 상태가 되돌리지 않는다');
+    routes['PUT /me/player/shuffle'] = () => err(400, { message: 'x' }); await assert.rejects(p.shuffle(false));
+    await p.apply(playing(1, { shuffle_state: true })); assert.equal(p.state().shuffle, true, '실패하면 실제 상태를 따른다');
+    routes = keep; clearTimeout(p.timer); p.pin = null; }
   // 403 Restriction violated: 기기를 깨운 뒤 한 번 더, 목록째로 계속 거절하면 곡을 따로 넘겨 틀고, 끝까지 안 되면 이유를 알린다
   { const id = (n) => T(n).uri, keep = { ...routes }, errs = [], err0 = console.error; console.error = (...a) => errs.push(a.join(' '));
     const no = () => err(403, { message: 'Player command failed: Restriction violated', reason: 'UNKNOWN' });
