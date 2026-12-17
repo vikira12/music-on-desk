@@ -145,6 +145,14 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     await reset(); { const colors = p.colors; let give; p.colors = () => new Promise((r) => { give = r; });
       const late = p.apply(playing(2)); await wait(10); const b = p.playList('abc', 2, undefined, id(3)); await wait(10); give(null); await late; p.colors = colors;
       assert.equal(now(), id(3), '늦게 온 결과가 누른 곡을 덮지 않는다'); gates[0](null); await b; }
+    // 색과 좋아요는 새 곡을 먼저 보여 준 뒤 채운다
+    await reset(); { const colors = p.colors; let give, heart; p.colors = () => new Promise((r) => { give = r; }); routes['GET /me/library/contains'] = () => new Promise((r) => { heart = r; }); routes['PUT /me/library'] = () => null;
+      p.known.delete(id(7)); await p.apply(playing(7)); await wait(10); assert.equal(now(), id(7), '색과 좋아요를 기다리지 않는다');
+      await p.like(id(7), true); heart([false]); give(null); await wait(20);
+      assert.equal(p.state().liked, true, '그 사이 누른 하트를 늦은 응답이 되돌리지 않는다');
+      assert.deepEqual([p.state().track.colors, p.known.get(id(7)).colors], [null, null], '색을 얻지 못하면 직전 곡의 색을 남기지 않는다');
+      p.colors = async () => ['#111111']; routes['GET /me/library/contains'] = [false]; await p.apply(playing(2)); await wait(20); p.colors = async () => ['#222222']; await p.apply(playing(3)); await wait(20);
+      assert.deepEqual([p.known.get(id(2)).colors, p.known.get(id(3)).colors], [['#111111'], ['#222222']], '곡마다 제 색을 기억한다'); p.colors = colors; }
     // 좋아요 목록을 다시 받아야 해도 화면은 바로 바뀌고, 재생은 누른 곡부터다
     await reset(); { let list; p.cache.delete('t:liked'); routes['GET /me/tracks'] = () => new Promise((r) => { list = r; }); const n0 = log.length, a = p.playList('liked', 0, undefined, id(2)); await wait(20);
       assert.ok(now() === id(2) && p.state().liked && !log.slice(n0).some((l) => l.k === 'PUT /me/player/play')); list({ total: 3, items: [3, 2, 1].map((n) => ({ track: T(n) })) }); await wait(20);

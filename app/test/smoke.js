@@ -347,7 +347,7 @@ async function main() {
   await js(`window.gyeot.ui('set', 'trackSort', 'default')`); await wait(300);
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
   ok('벗어나면 목록 닫힘', !(await has('.mini-pan')));
-  { // 초소형 타일: 마우스를 올리면 나오는 가운데 버튼으로 펼치지 않고 바로 멈춤·재생
+  { // 초소형 타일: 마우스를 올리면 나오는 구석 버튼으로 펼치지 않고 바로 멈춤·재생
     const was = p.state().playing;
     await move('[data-mini]'); await wait(500);
     const shown = await js(`getComputedStyle(document.querySelector('.mini-toggle')).opacity`);
@@ -357,6 +357,10 @@ async function main() {
     ok('초소형 타일에 올리면 멈춤 버튼이 보이고, 누르면 펼치지 않고 재생이 바뀜', Number(shown) > 0.9 && p.state().playing === !was && !(await has('.bar')) && (await has('[data-mini]')), `${shown} ${was} ${p.state().playing}`);
     await tap();
     ok('한 번 더 누르면 원래대로', p.state().playing === was && !(await has('.bar')));
+    await shot('mini-toggle');
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
+    const left = await js(`getComputedStyle(document.querySelector('.mini-toggle')).opacity`);
+    ok('누른 뒤 마우스를 떼면 멈춤 버튼이 사라짐', Number(left) < 0.1, left);
   }
   await click('[data-mini]', 800); ok('초소형 눌러 펼치기', await has('.bar'));
   // 가로 바: 앨범 커버에 마우스를 올리면 목록 두 개가 바 위나 아래에 뜨고, 창 밖으로 나가지 않는다

@@ -599,7 +599,7 @@
   };
   stage.addEventListener('click', (e) => {
     if (dragged) { dragged = false; return; }
-    if (e.target.closest('[data-mini-toggle]')) return acts.toggle(); // 초소형 타일에서 커버 가운데 버튼으로 바로 멈춤·재생
+    if (e.target.closest('[data-mini-toggle]')) return acts.toggle(); // 초소형 타일에서 커버 구석 버튼으로 바로 멈춤·재생
     if (e.target.closest('[data-mini]')) return morph('grow');
     const b = e.target.closest('[data-act]');
     if (b && !b.disabled) acts[b.dataset.act]?.(b.dataset);

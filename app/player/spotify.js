@@ -155,7 +155,7 @@ class SpotifyPlayer extends EventEmitter {
     if (seq === this.seq) { const d = this.nextDelay(); if (d) this.poll(d); }
   }
   async apply(p) {
-    const seq = this.seq, track = this.know(toTrack(p.item)), old = this.s.track, same = old?.id === track.id;
+    const seen = this.known.get(p.item.uri)?.colors, track = this.know(toTrack(p.item)), old = this.s.track, same = old?.id === track.id;
     if (this.skipping) { // 곡을 넘긴 직후 아직 옛 곡이 오면 건너뛰고 곧 다시 확인한다
       if (this.skipping.from.has(track.id) && Date.now() < this.skipping.until) return;
       this.skipping = null;
@@ -169,15 +169,17 @@ class SpotifyPlayer extends EventEmitter {
     const vol = p.device?.volume_percent;
     Object.assign(this.s, { progressMs: p.progress_ms || 0, at: Date.now() });
     if (fresh) { // 새 곡은 색·좋아요를 기다리지 않고 먼저 보여 주고, 받으면 채운다
-      track.colors = old?.colors || null;
       if (!same) this.s.liked = false;
+      const likeNo = this.likeNo;
       Promise.all([this.colors(track.cover).catch(() => null), this.isLiked(track.id).catch(() => false)]).then(([colors, liked]) => {
-        if (this.s.track?.id !== track.id) return; // 그 사이 다른 곡으로 바뀌었으면 버린다
-        this.set({ track: { ...this.s.track, colors: colors || this.s.track.colors }, liked });
+        const own = colors || seen || null, known = this.known.get(track.id);
+        if (known) known.colors = own;
+        if (this.s.track?.id !== track.id) return; // 그 사이 다른 곡으로 바뀌었으면 화면은 건드리지 않는다
+        this.set({ track: { ...this.s.track, colors: own }, ...(likeNo === this.likeNo ? { liked } : {}) }); // 그 사이 하트를 눌렀으면 누른 대로 둔다
       });
     }
     this.set({
-      status: 'ready', track, playing: p.is_playing, listId, shuffle: !!p.shuffle_state, repeat: { context: 'all', track: 'one' }[p.repeat_state] || 'off',
+      status: 'ready', track: fresh ? { ...track, colors: seen || old?.colors || null } : track, playing: p.is_playing, listId, shuffle: !!p.shuffle_state, repeat: { context: 'all', track: 'one' }[p.repeat_state] || 'off',
       ...(vol == null ? {} : vol === 0 && this.s.muted ? {} : { volume: vol, muted: false })
     });
     if (this.chain && p.is_playing && !p.shuffle_state) this.extendChain(track, p.progress_ms || 0).catch((e) => console.error('다음 곡 이어 붙이기', e.message));
@@ -237,7 +239,7 @@ class SpotifyPlayer extends EventEmitter {
   olds(to) { const s = new Set(this.skipping?.from).add(this.s.track?.id); s.delete(to); return s; }
   // 고른 곡을 화면에 먼저 보여 주고 튼다(send). 실패하면 듣던 곡으로 되돌린다
   async playNow(to, listId, posMs, send) {
-    const { track, playing, liked, listId: oldList } = this.s, before = { track, playing, liked, listId: oldList, progressMs: this.position() }, guessed = this.guessed;
+    const { track, playing, liked, listId: oldList } = this.s, before = { track, playing, liked, listId: oldList, progressMs: this.position() };
     const no = this.playNo = (this.playNo || 0) + 1, moved = !!to && to.id !== track?.id;
     const from = to && this.olds(to.id), mine = from?.size ? { from, until: Date.now() + 15000, play: true } : null; // 같은 곡을 두 번 눌러도 옛 곡은 계속 무시한다
     this.skipping = mine; this.chain = null;
@@ -250,7 +252,7 @@ class SpotifyPlayer extends EventEmitter {
       await send(() => no === this.playNo);
       if (mine) mine.until = Date.now() + 2500;
     } catch (e) {
-      if (mine && this.skipping === mine) { this.skipping = null; this.guessed = guessed; this.set({ ...before, playing: before.playing && this.s.status === 'ready' }); }
+      if (mine && this.skipping === mine) { this.skipping = null; this.guessed = track?.id; this.set({ ...before, playing: before.playing && this.s.status === 'ready' }); }
       if (no === this.playNo) this.poll(500);
       throw e;
     }
@@ -312,7 +314,7 @@ class SpotifyPlayer extends EventEmitter {
   async like(id, on) {
     await this.api(on ? 'PUT' : 'DELETE', `/me/library?uris=${encodeURIComponent(id)}`);
     await this.edited(LIKED, id, on, 0);
-    if (this.s.track?.id === id) this.set({ liked: !!on });
+    if (this.s.track?.id === id) { this.likeNo = (this.likeNo || 0) + 1; this.set({ liked: !!on }); }
   }
   // at: 되돌릴 때 원래 자리. 이미 있는 곡은 또 담지 않는다
   async add(listId, id, at) {
