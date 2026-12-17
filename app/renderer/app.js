@@ -258,7 +258,7 @@
   }
   // 정렬을 바꿔 뒀으면 보이는 순서대로, 기본 순서거나 셔플 중이면 플레이리스트 그대로 튼다
   function playShown(listId, tracks, at, posMs) {
-    if (S.trackSort === 'default' || P.shuffle || !tracks?.length) { ui.sortedPlay = null; return run('playList', listId, at, posMs); }
+    if (S.trackSort === 'default' || P.shuffle || !tracks?.length) { ui.sortedPlay = null; return run('playList', listId, at, posMs, tracks?.[at]?.id); }
     const rows = G.sortTracks(tracks, S.trackSort, listId === 'liked'), k = Math.max(0, rows.findIndex(([, i]) => i === at));
     ui.sortedPlay = { id: listId, mode: S.trackSort };
     return run('playSorted', listId, [...rows.slice(k), ...rows.slice(0, k)].map(([t]) => t.id), posMs); // 전부 넘기면 앱이 100곡씩 이어 붙인다
@@ -581,7 +581,7 @@
     'open-spotify': () => run('openTrack'),
     // 누르면 그 플레이리스트를 바로 재생한다. 정렬을 바꿔 뒀으면 보이는 순서의 첫 곡부터 튼다
     'pan-list': async (d) => {
-      if (S.trackSort === 'default') { openPan(d.id); return playShown(d.id, null, 0); }
+      if (S.trackSort === 'default') { openPan(d.id); return playShown(d.id, panCache.get(d.id), 0); }
       openPan(d.id); // 화면부터 바꾸고
       const tracks = panCache.get(d.id) || await call('playlistTracks', d.id).catch(() => null); // 받아 둔 목록이 있으면 기다리지 않고 바로 튼다
       const first = tracks?.length ? G.sortTracks(tracks, S.trackSort, d.id === 'liked')[0] : null;

@@ -10,7 +10,7 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     const u = new URL(url), k = `${o.method || 'GET'} ${u.pathname.replace('/v1', '')}`;
     log.push({ k, q: Object.fromEntries(u.searchParams), body: o.body, auth: o.headers?.Authorization });
     const r = routes[k]; if (!r) return new Response(JSON.stringify({ error: { message: 'no route ' + k } }), { status: 500 });
-    const v = typeof r === 'function' ? r(log.at(-1)) : r;
+    const v = await (typeof r === 'function' ? r(log.at(-1)) : r);
     return v instanceof Response ? v : new Response(v === null ? null : JSON.stringify(v), { status: v === null ? 204 : 200 });
   };
   const err = (status, error, headers) => new Response(JSON.stringify({ error }), { status, headers });
@@ -86,7 +86,7 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
 
   // 정렬한 순서로 튼 목록은 100곡씩 이어 붙인다 (끝나서 플레이리스트 밖으로 나가지 않게)
   { const ids = Array.from({ length: 250 }, (_, i) => `spotify:track:${i + 1}`), plays = () => log.filter((r) => r.k === 'PUT /me/player/play'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const alone = (n, x) => playing(n, { context: null, ...x }), start = async () => { await p.playSorted('abc', ids); p.chain.until = 0; }; // 곡만 따로 틀면 context가 없다. until = 0: 튼 지 3초가 지난 것으로 친다
+    const alone = (n, x) => playing(n, { context: null, ...x }), start = async () => { await p.playSorted('abc', ids); p.chain.until = 0; p.skipping = null; }; // 곡만 따로 틀면 context가 없다. until = 0: 튼 지 3초가 지난 것으로 친다
     routes['PUT /me/player/play'] = () => null; routes['GET /me/player'] = alone(1); let n0 = plays().length;
     await start();
     const first = JSON.parse(plays().at(-1).body);
@@ -106,7 +106,7 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     }
     await p.playSorted('abc', ids); n0 = plays().length; await p.apply(playing(200)); await wait(20);
     assert.ok(plays().length === n0 && p.chain, '방금 튼 직후 옛 곡이 와도 그 곡으로 되돌아가지 않는다');
-    await p.playSorted('abc', ids.slice(0, 10)); p.chain.until = 0; n0 = plays().length;
+    await p.playSorted('abc', ids.slice(0, 10)); p.chain.until = 0; p.skipping = null; n0 = plays().length;
     for (let n = 1; n <= 10; n++) await p.apply(alone(n));
     await wait(20); assert.equal(plays().length, n0, '100곡까지는 다시 틀지 않는다'); p.chain = null; }
   // 다음 곡을 미리 알 수 있으면 응답을 기다리지 않고 화면부터 바꾼다
@@ -123,6 +123,36 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     assert.equal(p.state().track.id, 'spotify:track:2', '옛 곡이 와도 되돌리지 않는다');
     routes['GET /me/player'] = playing(2); await wait(350);
     assert.equal(p.state().track.id, 'spotify:track:2'); assert.equal(p.state().liked, false, '미리 바꾼 곡의 좋아요도 새로 확인한다'); routes['GET /me/library/contains'] = liked0; p.skipping = null; }
+  // 목록에서 곡을 누르면 응답을 기다리지 않고 바로 바뀐다
+  { const id = (n) => T(n).uri, now = () => p.state().track.id, keep = { ...routes }; let gates = [];
+    const reset = async () => { clearTimeout(p.timer); p.chain = null; p.skipping = null; p.guessed = null; gates = []; routes['GET /me/player'] = playing(1); await p.apply(playing(1)); };
+    p.cache.set('t:abc', { until: Date.now() + 300000, value: Promise.resolve([1, 2, 3].map((n) => p.know({ id: id(n), title: '곡' + n, artist: '가', cover: 'c', durationMs: 200000 }))) });
+    routes['GET /me/library/contains'] = [false]; routes['PUT /me/player/play'] = () => new Promise((r) => gates.push(r));
+    routes['GET /me/player/queue'] = () => ({ currently_playing: routes['GET /me/player'].item, queue: routes['GET /me/player'].item.name === '곡3' ? [T(1)] : [T(2), T(3)] });
+    for (const [why, go] of [['플레이리스트', () => p.playList('abc', 2, undefined, id(3))], ['정렬한 목록', () => p.playSorted('abc', [3, 1, 2].map(id))], ['검색', () => p.playTrack(id(3))]]) {
+      await reset(); const done = go(); await wait(30);
+      assert.deepEqual([now(), p.state().playing, p.state().progressMs < 1000], [id(3), true, true], why + ': 응답 전에 누른 곡으로 바뀜');
+      const next = p.nextTracks(); gates[0](null); await done; await wait(350);
+      assert.equal(now(), id(3), why + ': 옛 곡이 와도 되돌리지 않는다');
+      routes['GET /me/player'] = playing(3, why === '플레이리스트' ? {} : { context: null });
+      assert.deepEqual((await next).map((t) => t.id), [id(1)], why + ': 다음 재생은 누른 곡이 나온 뒤의 대기열이다');
+      assert.deepEqual([now(), p.state().context.listId], [id(3), why === '검색' ? null : 'abc']); }
+    // 연달아 누르면(같은 곡을 두 번 눌러도) 마지막에 누른 곡이 남는다
+    for (const last of [3, 2]) {
+      await reset(); const a = p.playList('abc', 1, undefined, id(2)), b = p.playList('abc', last - 1, undefined, id(last)); await wait(10); gates.forEach((g) => g(null)); await a; await b;
+      for (let i = 0; i < 4; i++) { await wait(100); assert.equal(now(), id(last), '연달아 눌러도 옛 곡으로 되돌아가지 않는다'); } }
+    // 커버 색을 받는 사이 다른 곡을 누르면 늦게 온 결과가 덮지 않는다
+    await reset(); { const colors = p.colors; let give; p.colors = () => new Promise((r) => { give = r; });
+      const late = p.apply(playing(2)); await wait(10); const b = p.playList('abc', 2, undefined, id(3)); await wait(10); give(null); await late; p.colors = colors;
+      assert.equal(now(), id(3), '늦게 온 결과가 누른 곡을 덮지 않는다'); gates[0](null); await b; }
+    // 좋아요 목록을 다시 받아야 해도 화면은 바로 바뀌고, 재생은 누른 곡부터다
+    await reset(); { let list; p.cache.delete('t:liked'); routes['GET /me/tracks'] = () => new Promise((r) => { list = r; }); const n0 = log.length, a = p.playList('liked', 0, undefined, id(2)); await wait(20);
+      assert.ok(now() === id(2) && p.state().liked && !log.slice(n0).some((l) => l.k === 'PUT /me/player/play')); list({ total: 3, items: [3, 2, 1].map((n) => ({ track: T(n) })) }); await wait(20);
+      assert.deepEqual(JSON.parse(log.findLast((l) => l.k === 'PUT /me/player/play').body).uris, [2, 1, 3].map(id)); gates[0](null); await a; }
+    // 재생하지 못하면 듣던 곡으로 돌아간다
+    await reset(); routes['PUT /me/player/play'] = () => err(403, { message: 'x' }); await assert.rejects(p.playList('abc', 2, undefined, id(3)));
+    assert.deepEqual([now(), p.state().playing, p.skipping], [id(1), true, null], '실패하면 듣던 곡으로 되돌린다');
+    routes = keep; p.chain = null; p.skipping = null; p.guessed = null; p.cache.delete('t:liked'); clearTimeout(p.timer); await p.apply(playing(2)); }
   // 셔플 중에도 미리 받아 둔 대기열 덕분에 다음 곡으로 바로 바뀐다
   { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let gate;
     p.chain = null; p.skipping = null; p.cache.delete('t:abc');
