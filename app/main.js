@@ -4,6 +4,7 @@ const path = require('node:path');
 const layout = require('./layout');
 const { MockPlayer } = require('./player/mock');
 const { SpotifyPlayer } = require('./player/spotify');
+const { Mpris } = require('./player/mpris');
 const { pick } = require('./colors');
 const { matchSong } = require('./match');
 const Subs = require('./renderer/subs');
@@ -64,10 +65,11 @@ function createPlayer() {
   const file = path.join(app.isPackaged ? path.dirname(process.execPath) : __dirname, 'config.json');
   try { clientId = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')).spotifyClientId; } catch (e) { console.error('config.json이 없거나 잘못됐어요. 가짜 곡으로 시작합니다.', e.message); }
   if (!clientId) return new MockPlayer();
+  // 리눅스는 데스크톱 Spotify 앱이 알려 주는 재생 상태(MPRIS)를 받아 Web API 요청을 줄인다
   return new SpotifyPlayer({ clientId, store,
     // Node의 fetch는 4초만 쉬어도 연결을 끊는다. Chromium 쪽은 연결을 오래 유지해 쉬었다 눌러도 빠르다
     fetch: (url, o) => net.fetch(url, { ...o, cache: 'no-store', credentials: 'omit' }),
-    colors: coverColors, open: (url) => { if (/^(https:\/\/accounts\.spotify\.com\/|spotify:)/.test(url)) shell.openExternal(url); } });
+    colors: coverColors, mpris: LINUX ? new Mpris() : null, open: (url) => { if (/^(https:\/\/accounts\.spotify\.com\/|spotify:)/.test(url)) shell.openExternal(url); } });
 }
 const key = (cmd) => () => Promise.resolve(player[cmd]()).catch((e) => console.error(cmd, e.message)); // 단축키
 
@@ -261,7 +263,12 @@ else {
     buildTray();
     win.webContents.once('did-finish-load', () => setTimeout(checkSubs, 3000));
     setInterval(checkSubs, 3600000);
-    powerMonitor.on('resume', () => checkSubs());
+    // 화면 잠금·절전 중에는 재생 상태를 확인하지 않는다
+    const away = { lock: false, suspend: false }, sleep = (k, on) => { away[k] = on; player.sleep?.(away.lock || away.suspend); };
+    powerMonitor.on('lock-screen', () => sleep('lock', true));
+    powerMonitor.on('unlock-screen', () => sleep('lock', false));
+    powerMonitor.on('suspend', () => sleep('suspend', true));
+    powerMonitor.on('resume', () => { sleep('suspend', false); checkSubs(); });
     nativeTheme.on('updated', () => send('settings', uiSettings()));
     for (const ev of ['display-removed', 'display-metrics-changed']) screen.on(ev, () => !drag && relayout());
   });

@@ -113,19 +113,20 @@
       const meta = o.toast
         ? `<div class="inline-toast txt">${I.added}<span>${esc(o.toast.text)}</span></div><div class="sub txt">${LOGO}<span>${esc(t.title)} · ${esc(t.artist)}</span></div>`
         : `<div class="title txt" title="${esc(t.title)}">${titleText(t, o.slide, o.shift)}${badge(t)}</div><div class="sub txt">${LOGO}${eq(o.playing)}<span>${esc(t.artist)}</span></div>`;
+      // 펼치기·닫기(.hov)는 컨트롤 왼쪽에 둔다. 오른쪽 끝에 있으면 마우스를 올릴 때 컨트롤이 밀려 누르려던 버튼이 빗나간다
       body = `
         <button class="art${o.slide ? ' swap-' + half(o.slide) : ''}" data-act="cover" aria-label="초소형으로 접기" title="누르면 초소형으로 접기" style="padding:0;border:0;background:none;cursor:pointer">${disc}${cover(t.cover, '앨범 커버: ' + t.title)}</button>
         <div class="meta${o.slide ? ' slide-' + o.slide : ''}" data-key="${o.toast ? 'toast' : 'song'}">${meta}</div>
+        <div class="hov">
+          <button class="ib xs" data-act="expand" aria-label="큰 카드로 펼치기" title="펼치기">${I.expand}</button>
+          <button class="ib xs" data-act="close" aria-label="닫기" title="닫기">${I.close}</button>
+        </div>
         <div class="ctrls">
           <button class="ib${o.shuffle ? ' on' : ''}" data-act="shuffle" aria-label="셔플" aria-pressed="${!!o.shuffle}" title="셔플">${I.shuffle}</button>
           <button class="ib" data-act="prev" aria-label="이전 곡">${I.prev}</button>
           <button class="ib play" data-act="toggle" aria-label="${o.playing ? '일시정지' : '재생'}">${o.playing ? I.pause : I.play}</button>
           <button class="ib" data-act="next" aria-label="다음 곡">${I.next}</button>
           ${likeBtn(o.liked, '')}
-        </div>
-        <div class="hov">
-          <button class="ib xs" data-act="expand" aria-label="큰 카드로 펼치기" title="펼치기">${I.expand}</button>
-          <button class="ib xs" data-act="close" aria-label="닫기" title="닫기">${I.close}</button>
         </div>
         <div class="prog-line" data-slide="seek" role="slider" aria-label="재생 위치"><i data-fill style="width:${pctOf(o)}"></i></div>`;
     }

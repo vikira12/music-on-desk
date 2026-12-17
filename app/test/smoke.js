@@ -35,6 +35,11 @@ async function click(sel, after = 120) {
   w.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...p });
   await wait(after);
 }
+// 누른 채 change()로 상태를 바꾼 뒤 뗀다 (누르는 사이 화면이 새로 그려지는 경우)
+async function hold(q, change, gap = 50) {
+  const w = ctx.win.webContents, ev = (type) => w.sendInputEvent({ type, button: 'left', clickCount: 1, ...q });
+  ev('mouseMove'); await wait(20); ev('mouseDown'); await wait(gap); change?.(); await wait(gap); ev('mouseUp'); await wait(200);
+}
 async function shot(name) { fs.writeFileSync(path.join(shots, name + '.png'), (await ctx.win.webContents.capturePage()).toPNG()); }
 
 function layoutTests() {
@@ -84,6 +89,11 @@ async function main() {
   ok('마우스를 올리면 펼치기·닫기 표시', (await js(`document.querySelector('.hov').offsetWidth`)) >= 20);
   await shot('02-bar-hover');
 
+  // 마우스를 막 올리자마자 누른 버튼도 들어간다 (올릴 때 컨트롤이 밀리지 않는다)
+  { const x0 = await at('.bar [data-act="toggle"]'); win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(500);
+    const was = p.state().playing; await hold(await at('.bar [data-act="toggle"]'));
+    ok('마우스를 올리자마자 누른 버튼이 들어가고 컨트롤이 밀리지 않음', p.state().playing === !was && JSON.stringify(x0) === JSON.stringify(await at('.bar [data-act="toggle"]')), JSON.stringify([x0, await at('.bar [data-act="toggle"]')]));
+    await click('[data-act="toggle"]'); }
   await click('[data-act="toggle"]');
   ok('일시정지', !p.state().playing && !(await has('.bar.is-playing')));
   await click('[data-act="toggle"]');
@@ -93,6 +103,19 @@ async function main() {
     p.set({ playing: !was }); await wait(60);
     w.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...q }); await wait(150);
     ok('누르는 사이 아이콘이 바뀌어도 재생 버튼 클릭이 들어감', p.state().playing === was); }
+  // 누르고 떼는 사이 곡·좋아요·셔플·연결 상태가 바뀌어도 바의 주요 버튼 클릭이 한 번씩 들어간다
+  { const calls = [], real = {}, q0 = { ...p.queue }, s0 = { ...p.s }, liked0 = p.list('liked').tracks.slice(), h0 = p.history.slice(), bad = [];
+    for (const m of ['toggle', 'next', 'prev', 'like', 'shuffle']) { real[m] = p[m]; p[m] = (...a) => { calls.push(m); return real[m].apply(p, a); }; }
+    const changes = { 아이콘: () => p.set({ playing: !p.state().playing }), 곡: () => { p.queue.index = (p.queue.index + 1) % p.queue.tracks.length; p.set({ progressMs: 0 }); },
+      좋아요: () => { const l = p.list('liked'), id = p.track.id; l.tracks = l.tracks.some((t) => t.id === id) ? l.tracks.filter((t) => t.id !== id) : [...l.tracks, p.track]; p.set({}); },
+      셔플: () => p.set({ shuffle: !p.state().shuffle }), 상태: () => { p.set({ status: 'loading' }); setTimeout(() => p.set({ status: 'ready' }), 20); } };
+    for (const act of ['shuffle', 'prev', 'toggle', 'next', 'like']) for (const [name, change] of Object.entries(changes)) {
+      const n = calls.length; await hold(await at(`.bar [data-act="${act}"]`), change);
+      if (calls.slice(n).filter((c) => c === act).length !== 1) bad.push(`${act}+${name}`);
+    }
+    for (const m in real) delete p[m];
+    p.queue = q0; p.list('liked').tracks = liked0; p.history = h0; p.set({ ...s0, at: Date.now() }); await wait(300);
+    ok('누르는 사이 곡·좋아요·셔플·상태가 바뀌어도 바 버튼 클릭이 들어감 (5×5)', !bad.length, bad.join(', ')); }
   await click('.bar [data-act="like"]', 400);
   ok('좋아요', p.state().liked && (await has('.ib.added')) && (await text('.inline-toast')) === '좋아요 추가됨');
   await shot('03-bar-liked');
@@ -307,10 +330,15 @@ async function main() {
   { const real = p.playList, n = errors.length;
     p.playList = async () => { throw new Error('Player command failed: Restriction violated'); };
     ok('목록에서 줄을 찾음', await rowClick('Night Bus')); await wait(300);
-    ok('초소형: 재생이 거절되면 목록 머리에 알림', (await text('.mini-pan.right .mini-pan-head [role="status"]')) === '요청을 처리하지 못했어요', await text('.mini-pan.right .mini-pan-head'));
+    ok('초소형: 재생이 거절되면 목록 머리에 이유를 알림', /^지금은 그 곡을 바로 틀 수 없어요/.test(await text('.mini-pan.right .mini-pan-head [role="status"]')), await text('.mini-pan.right .mini-pan-head'));
     p.playList = real; errors.length = n; await wait(2000); }
   ok('목록에서 줄을 찾아 누름', await rowClick('Summer Static')); await wait(400);
   ok('목록에서 바로 재생', p.track.title === 'Summer Static');
+  { // 누르는 사이 곡이 바뀌어 목록 순서가 돌아가도 누른 곡이 재생된다
+    const aim = await js(`(() => { const r = [...document.querySelectorAll('.mini-pan.right [data-act="pan-song"]')].filter((x) => !x.classList.contains('ctr'))[1], wl = r.closest('[data-wheel]'); wl.scrollTop += r.getBoundingClientRect().top - wl.getBoundingClientRect().top - 4; r.id = 'aim'; return r.textContent.replace(/\\s+/g, ' '); })()`);
+    await hold(await at('#aim'), () => { p.queue.index = (p.queue.index + 1) % p.queue.tracks.length; p.set({ progressMs: 0 }); }); await wait(300);
+    ok('목록: 누르는 사이 곡이 바뀌어도 누른 곡이 재생됨', aim.includes(p.track.title), aim + ' / ' + p.track.title);
+    await rowClick('Summer Static'); await wait(400); }
   // 보고 있는 목록에 지금 곡이 없으면 맨 위에 '지금 재생 중'과 '다음 재생'(Spotify가 실제로 이어 틀 곡)이 따로 보인다
   { const have = await js(`[...document.querySelectorAll('.mini-pan.right [data-act="pan-song"]')].map((r) => r.textContent.replace(/\\u00a0/g, ' '))`);
     const others = [...p.tracks.values()].filter((t) => !have.some((h) => h.includes(t.title))).slice(0, 3);
@@ -357,12 +385,23 @@ async function main() {
     ok('초소형 타일에 올리면 멈춤 버튼이 보이고, 누르면 펼치지 않고 재생이 바뀜', Number(shown) > 0.9 && p.state().playing === !was && !(await has('.bar')) && (await has('[data-mini]')), `${shown} ${was} ${p.state().playing}`);
     await tap();
     ok('한 번 더 누르면 원래대로', p.state().playing === was && !(await has('.bar')));
+    for (const [name, change] of [['아이콘이', () => p.set({ playing: !p.state().playing })], ['연결 상태가', () => { p.set({ status: 'loading' }); setTimeout(() => p.set({ status: 'ready' }), 20); }]]) {
+      await move('[data-mini]'); await wait(300);
+      let n = 0; const real = p.toggle; p.toggle = () => { n++; return real.call(p); };
+      await hold(await at('.mini-toggle'), change); delete p.toggle;
+      ok(`초소형 멈춤 버튼: 누르는 사이 ${name} 바뀌어도 들어감`, n === 1 && !(await has('.bar')), String(n));
+    }
     await shot('mini-toggle');
     win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600);
     const left = await js(`getComputedStyle(document.querySelector('.mini-toggle')).opacity`);
     ok('누른 뒤 마우스를 떼면 멈춤 버튼이 사라짐', Number(left) < 0.1, left);
   }
   await click('[data-mini]', 800); ok('초소형 눌러 펼치기', await has('.bar'));
+  { // 펼치는 효과(0.4초) 중에 누른 바 버튼도 들어간다
+    const q = await at('.bar [data-act="toggle"]'), was = p.state().playing;
+    await click('[data-act="cover"]', 700); await click('[data-mini]', 120); await hold(q, null, 150);
+    ok('펼치는 중에 누른 재생 버튼이 들어감', p.state().playing === !was && (await has('.bar')), `${was} → ${p.state().playing}`);
+    p.set({ playing: was }); win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(400); }
   // 가로 바: 앨범 커버에 마우스를 올리면 목록 두 개가 바 위나 아래에 뜨고, 창 밖으로 나가지 않는다
   await move('.bar .art'); await wait(700);
   ok('바: 커버에 올리면 목록 두 개', (await js(`document.querySelectorAll('.bar-pan .mini-pan').length`)) === 2);
