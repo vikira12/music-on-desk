@@ -37,7 +37,12 @@
   function model() {
     return { ...P, ...ui, settings: S, layout: L, flip: L.flip, progress: progress(), shift: shifts.get(shiftKey()) || 0 };
   }
+  // 버튼을 누르고 있는 동안에는 다시 그리지 않고 뗀 뒤에 그린다. 누른 버튼이 새로 그려지거나 다른 곡으로 바뀌면 클릭이 사라진다
+  let hold = 0, owed = false;
+  function unhold() { clearTimeout(hold); hold = 0; if (owed) render(); }
   function render() {
+    if (hold) { owed = true; return; }
+    owed = false;
     const o = model(), v = ui.view, tile = S.shape === 'tile';
     let html, w;
     if (v === 'mini') {
@@ -102,11 +107,11 @@
     if (view === 'search' || view === 'add') setTimeout(() => stage.querySelector('input')?.focus(), 60);
   }
   function morph(kind) {
-    const tile = S.shape === 'tile';
     if (kind === 'shrink') api.ui('set', 'view', 'mini'); // 접히는 쪽(왼쪽·오른쪽)이 먼저 정해지게
     go(kind);
-    tMorph = setTimeout(() => (kind === 'grow' ? go('bar', tile ? 'unfold-tile' : 'unfold') : go('mini', tile ? '' : 'in')), kind === 'grow' ? 420 : 240);
+    tMorph = setTimeout(() => endMorph(kind), kind === 'grow' ? 420 : 240);
   }
+  function endMorph(kind) { const tile = S.shape === 'tile'; kind === 'grow' ? go('bar', tile ? 'unfold-tile' : 'unfold') : go('mini', tile ? '' : 'in'); }
   function fold() {
     if (ui.view === 'mini') morph('grow');
     else if (ui.view === 'bar') morph('shrink');
@@ -406,27 +411,34 @@
 
   /* ---------- 끌기: 5px 넘게 움직이면 창 이동, 아니면 클릭 ---------- */
   const FIXED = 'button:not([data-mini]):not(.art), input, label, [data-slide], .row, .p-body, .mini-pan';
-  let press = null, dragged = false;
+  const PRESSABLE = '[data-act], [data-mini]';
+  let press = null, dragged = false, late = null, synth = false;
   stage.addEventListener('pointerdown', (e) => {
-    dragged = false;
+    dragged = false; late = null;
     if (e.button !== 0) return;
+    // 펼치는·접는 효과 중에 누르면 효과를 바로 끝내고, 그 자리에 생긴 버튼을 누른 것으로 본다 (뗄 때 그 버튼 위면 클릭)
+    if (ui.view === 'grow' || ui.view === 'shrink') { endMorph(ui.view); late = document.elementFromPoint(e.clientX, e.clientY)?.closest(PRESSABLE) || null; return; }
+    if (e.target.closest(PRESSABLE)) { clearTimeout(hold); hold = setTimeout(unhold, 1500); }
     const sl = e.target.closest('[data-slide]');
     if (sl) return startSlide(sl, e);
-    if (!e.target.closest('.gp, .mini') || e.target.closest(FIXED) || ui.view === 'grow' || ui.view === 'shrink') return;
+    if (!e.target.closest('.gp, .mini') || e.target.closest(FIXED)) return;
     press = { x: e.screenX, y: e.screenY, id: e.pointerId, el: e.target };
   });
   addEventListener('pointermove', (e) => {
     if (scrub) return moveSlide(e);
     if (!press || dragged || Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) < 5) return;
     dragged = true;
-    clearTimeout(tHover);
+    clearTimeout(tHover); unhold();
     if (ui.open) { ui.open = false; render(); }
     if (press.el.isConnected) press.el.setPointerCapture(press.id);
     stage.querySelector('[data-mini]')?.classList.add('is-dragging');
     const host = stage.firstElementChild, r = host.getBoundingClientRect();
     api.ui('drag-start', ui.view === 'mini' ? { x: L.ox, y: L.oy, width: MINI, height: MINI } : { x: r.x, y: r.y, width: r.width, height: r.height });
   });
-  function release() {
+  function release(e) {
+    setTimeout(unhold);
+    if (late && e.type === 'pointerup' && document.elementFromPoint(e.clientX, e.clientY)?.closest(PRESSABLE) === late) { synth = true; setTimeout(() => { synth = false; }); late.click(); }
+    late = null;
     if (scrub) return endSlide();
     if (!press) return;
     press = null;
@@ -601,6 +613,8 @@
     'pan-song': (d) => playShown(ui.panList, ui.panTracks, Number(d.i))
   };
   stage.addEventListener('click', (e) => {
+    if (e.isTrusted && synth) return; // 펼치는 중에 누른 것은 이미 대신 눌렀다
+    if (hold) { clearTimeout(hold); hold = 0; } // 누른 것을 처리하며 바로 다시 그린다
     if (dragged) { dragged = false; return; }
     if (e.target.closest('[data-mini-toggle]')) return acts.toggle(); // 초소형 타일에서 커버 구석 버튼으로 바로 멈춤·재생
     if (e.target.closest('[data-mini]')) return morph('grow');
