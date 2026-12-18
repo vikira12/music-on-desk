@@ -199,6 +199,15 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     routes['PUT /me/player/shuffle'] = () => err(400, { message: 'x' }); await assert.rejects(p.shuffle(false));
     await p.apply(playing(1, { shuffle_state: true })); assert.equal(p.state().shuffle, true, '실패하면 실제 상태를 따른다');
     routes = keep; clearTimeout(p.timer); p.pin = null; }
+  // 스마트 셔플: 켜져 있으면 알려 주고, 끄기가 듣지 않으면 버튼을 되돌리며 이유를 알린다
+  { const keep = { ...routes }, smart = { shuffle_state: true, smart_shuffle: true }; Object.assign(p, { chain: null, skipping: null, guessed: null, pin: null, smartWait: 60 }); clearTimeout(p.timer);
+    await p.apply(playing(1, smart)); assert.deepEqual([p.state().shuffle, p.state().smart], [true, true]);
+    await p.apply(playing(1, { shuffle_state: false, smart_shuffle: true })); assert.equal(p.state().smart, false, '셔플이 꺼져 있으면 스마트 셔플도 아니다');
+    await p.apply(playing(1, smart)); routes['PUT /me/player/shuffle'] = () => null; routes['GET /me/player'] = playing(1, smart);
+    const off = p.shuffle(false); await wait(5); assert.deepEqual([p.state().shuffle, p.state().smart], [false, false], '누르면 바로 꺼진 모양');
+    await assert.rejects(off, /!스마트 셔플은 Spotify 앱에서 꺼 주세요/); assert.deepEqual([p.state().shuffle, p.state().smart], [true, true], '듣지 않으면 되돌린다');
+    clearTimeout(p.timer); routes['GET /me/player'] = playing(1); await p.shuffle(false); assert.deepEqual([p.state().shuffle, p.state().smart], [false, false], '꺼졌으면 조용히 넘어간다');
+    routes = keep; clearTimeout(p.timer); p.pin = null; }
   // 403 Restriction violated: 기기를 깨운 뒤 한 번 더, 목록째로 계속 거절하면 곡을 따로 넘겨 틀고, 끝까지 안 되면 이유를 알린다
   { const id = (n) => T(n).uri, keep = { ...routes }, errs = [], err0 = console.error; console.error = (...a) => errs.push(a.join(' '));
     const no = () => err(403, { message: 'Player command failed: Restriction violated', reason: 'UNKNOWN' });

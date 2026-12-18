@@ -132,6 +132,10 @@ async function main() {
   ok('펼침 효과 정리', !(await has('.enter-expand')));
   await shot('04-card');
   await click('[data-act="shuffle"]'); ok('셔플', p.state().shuffle); await click('[data-act="shuffle"]');
+  { p.set({ shuffle: true, smart: true }); await wait(150); await shot('smart-shuffle');
+    const lab = () => js(`[...document.querySelectorAll('[data-act="shuffle"]')].map((b) => b.getAttribute('aria-label') + (b.querySelector('path[fill]') ? '*' : '')).join()`), on = await lab();
+    p.set({ smart: false }); await wait(150); const plain = await lab(); p.set({ shuffle: false }); await wait(150);
+    ok('스마트 셔플이면 셔플 버튼이 스마트 셔플 모양', /^(스마트 셔플\*,?)+$/.test(on) && /^(셔플,?)+$/.test(plain), on + ' / ' + plain); }
   await click('[data-act="repeat"]'); ok('한 곡 반복', p.state().repeat === 'one'); await click('[data-act="repeat"]');
   await click('[data-slide="volume"]'); ok('음량', Math.abs(p.state().volume - 50) <= 2, String(p.state().volume));
   await click('[data-act="mute"]'); ok('음소거', p.state().muted); await click('[data-act="mute"]');

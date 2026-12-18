@@ -24,7 +24,7 @@ class SpotifyPlayer extends EventEmitter {
   // deps: clientId, store{load,save,clear}, open(url), colors(url) → [c1, c2] | null, fetch, mpris(리눅스, 없으면 null)
   constructor(deps) {
     super();
-    Object.assign(this, { fetch: globalThis.fetch, colors: async () => null, mpris: null, ...deps });
+    Object.assign(this, { fetch: globalThis.fetch, colors: async () => null, mpris: null, smartWait: 2500, ...deps });
     this.demo = false;
     this.visible = true;
     this.cache = new Map();
@@ -34,7 +34,7 @@ class SpotifyPlayer extends EventEmitter {
     this.past = []; // 이전 곡으로 돌아갈 때 바로 보여 줄, 지나온 곡
     this.tokens = this.store.load();
     this.user = null;
-    this.s = { status: this.tokens ? 'loading' : 'login', playing: false, progressMs: 0, at: Date.now(), shuffle: false, repeat: 'off', volume: 50, muted: false, track: null, liked: false, listId: null };
+    this.s = { status: this.tokens ? 'loading' : 'login', playing: false, progressMs: 0, at: Date.now(), shuffle: false, smart: false, repeat: 'off', volume: 50, muted: false, track: null, liked: false, listId: null };
   }
   start() {
     if (this.mpris) { this.mpris.on('change', () => this.fromMpris()); this.mpris.start(); }
@@ -236,7 +236,7 @@ class SpotifyPlayer extends EventEmitter {
       });
     }
     this.set({
-      status: 'ready', track: fresh ? { ...track, colors: seen || old?.colors || null } : track, playing: p.is_playing, listId, shuffle: !!p.shuffle_state, repeat: { context: 'all', track: 'one' }[p.repeat_state] || 'off',
+      status: 'ready', track: fresh ? { ...track, colors: seen || old?.colors || null } : track, playing: p.is_playing, listId, shuffle: !!p.shuffle_state, smart: !!p.shuffle_state && (p.track ? this.s.smart : !!p.smart_shuffle), repeat: { context: 'all', track: 'one' }[p.repeat_state] || 'off',
       ...(vol == null ? {} : vol === 0 && this.s.muted ? {} : { volume: vol, muted: false }),
       ...(Date.now() < this.pin?.until ? this.pin.keep : {}) // 방금 누른 것은 Spotify가 아직 옛 상태를 알려 줘도 되돌리지 않는다
     });
@@ -274,7 +274,7 @@ class SpotifyPlayer extends EventEmitter {
     const local = !!(bus && this.mpris && this.mp && this.mp.track.id === this.s.track?.id);
     this.seq = (this.seq || 0) + 1; this.acts = (this.acts || 0) + 1;
     if (patch) this.set(patch);
-    const keep = !local && patch && Object.fromEntries(Object.entries(patch).filter(([k]) => ['playing', 'shuffle', 'repeat'].includes(k)));
+    const keep = !local && patch && Object.fromEntries(Object.entries(patch).filter(([k]) => ['playing', 'shuffle', 'smart', 'repeat'].includes(k)));
     if (keep) this.pin = { keep, until: Date.now() + 2500 };
     try {
       if (local) { try { return await this.mpris.call(...bus); } catch (e) { console.error('MPRIS', e.message); } } // 실패하면 Web API로 보낸다
@@ -349,7 +349,19 @@ class SpotifyPlayer extends EventEmitter {
     }
   }
   seek(ms) { const v = Math.max(0, Math.round(ms)); return this.control('PUT', `/me/player/seek?position_ms=${v}`, null, { progressMs: v }, ['SetPosition', this.s.track?.id, v]); }
-  shuffle(on) { this.queued = null; this.nextReq = null; return this.control('PUT', `/me/player/shuffle?state=${!!on}`, null, { shuffle: !!on }); }
+  // 스마트 셔플(Spotify 앱에서만 켜고 끈다)은 재생 상태의 smart_shuffle로 알 수 있을 뿐, 바꾸는 명령이 없다
+  async shuffle(on) {
+    const smart = this.s.smart && !on;
+    this.queued = null; this.nextReq = null;
+    await this.control('PUT', `/me/player/shuffle?state=${!!on}`, null, { shuffle: !!on, smart: false });
+    if (!smart) return;
+    // 스마트 셔플 중에는 끄기 명령이 듣지 않을 수 있다. 잠시 뒤에도 그대로면 버튼을 되돌리고 알려 준다
+    const acts = this.acts; await wait(this.smartWait);
+    const p = acts === this.acts ? await this.api('GET', '/me/player?additional_types=track,episode').catch(() => null) : null;
+    if (acts !== this.acts || !(p?.shuffle_state && p.smart_shuffle)) return;
+    this.pin = null; this.set({ shuffle: true, smart: true });
+    throw new ApiError(409, '!스마트 셔플은 Spotify 앱에서 꺼 주세요');
+  }
   repeat(mode) { this.queued = null; this.nextReq = null; return this.control('PUT', `/me/player/repeat?state=${{ all: 'context', one: 'track' }[mode] || 'off'}`, null, { repeat: mode }); }
   volume(v) { const n = Math.max(0, Math.min(100, Math.round(v))); return this.control('PUT', `/me/player/volume?volume_percent=${n}`, null, { volume: n, muted: false }); }
   mute(on) { return this.control('PUT', `/me/player/volume?volume_percent=${on ? 0 : this.s.volume}`, null, { muted: !!on }); }

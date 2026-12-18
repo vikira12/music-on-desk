@@ -25,7 +25,7 @@ class MockPlayer extends EventEmitter {
     this.history = pick('Glass Hours|Nora Vale', '물결 소리|윤슬');
     this.s = {
       status: 'ready', playing: true, progressMs: 84000, at: Date.now(),
-      shuffle: false, repeat: 'all', volume: 64, muted: false, user: { name: '하늘' }
+      shuffle: false, smart: false, repeat: 'all', volume: 64, muted: false, user: { name: '하늘' }
     };
     this.queue = { listId: 'work', tracks: this.list('work').tracks.slice(), index: 2 };
     this.schedule();
@@ -84,7 +84,7 @@ class MockPlayer extends EventEmitter {
   next() { this.go(1); }
   prev() { this.position() > 3000 ? this.seek(0) : this.go(-1); }
   seek(progressMs) { this.set({ progressMs: Math.max(0, Math.min(this.track.durationMs, progressMs)) }); }
-  shuffle(on) { this.set({ shuffle: !!on }); }
+  shuffle(on) { this.set({ shuffle: !!on, smart: false }); }
   repeat(mode) { this.set({ repeat: mode }); }
   volume(v) { this.set({ volume: Math.max(0, Math.min(100, Math.round(v))), muted: false }); }
   mute(on) { this.set({ muted: !!on }); }

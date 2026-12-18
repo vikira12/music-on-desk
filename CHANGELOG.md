@@ -2,6 +2,12 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전
+
+2026-12-18 · [vikira12](https://github.com/vikira12)
+
+- Spotify 앱에서 스마트 셔플을 켜 두면 셔플 버튼이 스마트 셔플 모양으로 바뀝니다. 스마트 셔플을 켜고 끄는 것은 Spotify가 다른 앱에 열어 두지 않아 Spotify 앱에서 해야 합니다. 셔플 버튼으로 끄기가 듣지 않으면 그렇게 알려 줍니다.
+
 ## [0.3.2](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.2)
 
 2026-12-18 · [yunho09](https://github.com/yunho09) · [PR #7](https://github.com/vikira12/music-on-desk/pull/7)

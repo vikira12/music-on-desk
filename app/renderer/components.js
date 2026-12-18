@@ -19,6 +19,7 @@
     close: S('<path d="M6 6l12 12M18 6L6 18"/>', 'stroke-width="2"'),
     settings: S('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
     shuffle: S('<path d="M3 7h3.2c2 0 3.2 1 4.3 2.8l2.6 4.6c1 1.7 2.3 2.6 4.3 2.6H20M3 17h3.2c1.3 0 2.3-.4 3.1-1.2M14.1 8.2C14.9 7.4 15.9 7 17.2 7H20M17.5 4.5L20 7l-2.5 2.5M17.5 14.5L20 17l-2.5 2.5"/>'),
+    smart: S('<path d="M10.6 10l2.5 4.4c1 1.7 2.3 2.6 4.3 2.6H20M3 17h3.2c1.3 0 2.3-.4 3.1-1.2M14.1 8.2C14.9 7.4 15.9 7 17.2 7H20M17.5 4.5L20 7l-2.5 2.5M17.5 14.5L20 17l-2.5 2.5"/><path d="M5.6 2.2l1 2.9 2.9 1-2.9 1-1 2.9-1-2.9-2.9-1 2.9-1z" fill="currentColor" stroke="none"/>'),
     repeat: S('<path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H20M17 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H4M7 21l-3-3 3-3"/>'),
     repeatOne: S('<path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H20M17 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H4M7 21l-3-3 3-3"/><path d="M11 10.6l1.3-.9v4.6" stroke-width="1.6"/>'),
     volume: S('<path d="M4 9.5h3l4.5-4v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
@@ -75,6 +76,9 @@
     };
   }
   const sparks = '<i class="spark"></i>'.repeat(8);
+  // 스마트 셔플은 Spotify 앱에서만 켜고 끌 수 있어 모양으로만 알려 준다
+  const shufBtn = (o, size) => { const smart = !!(o.shuffle && o.smart), name = smart ? '스마트 셔플' : '셔플';
+    return `<button class="ib${size}${o.shuffle ? ' on' : ''}" data-act="shuffle" aria-label="${name}" aria-pressed="${!!o.shuffle}" title="${smart ? '스마트 셔플 (Spotify 앱에서 켠 상태)' : name}">${smart ? I.smart : I.shuffle}</button>`; };
   const half = (slide) => (slide ? slide.slice(-1) : '');
   const LOGO = '<span class="sp-icon" title="Spotify"></span>';
 
@@ -122,7 +126,7 @@
           <button class="ib xs" data-act="close" aria-label="닫기" title="닫기">${I.close}</button>
         </div>
         <div class="ctrls">
-          <button class="ib${o.shuffle ? ' on' : ''}" data-act="shuffle" aria-label="셔플" aria-pressed="${!!o.shuffle}" title="셔플">${I.shuffle}</button>
+          ${shufBtn(o, '')}
           <button class="ib" data-act="prev" aria-label="이전 곡">${I.prev}</button>
           <button class="ib play" data-act="toggle" aria-label="${o.playing ? '일시정지' : '재생'}">${o.playing ? I.pause : I.play}</button>
           <button class="ib" data-act="next" aria-label="다음 곡">${I.next}</button>
@@ -172,7 +176,7 @@
           <div class="times num"><span data-cur>${fmt(o.progress)}</span><span>${fmt(t.durationMs)}</span></div>
         </div>
         <div class="main-ctrls">
-          <button class="ib md${o.shuffle ? ' on' : ''}" data-act="shuffle" aria-label="셔플" aria-pressed="${o.shuffle}" title="셔플">${I.shuffle}</button>
+          ${shufBtn(o, ' md')}
           <button class="ib md" data-act="prev" aria-label="이전 곡">${I.prev}</button>
           <button class="ib play lg" data-act="toggle" aria-label="${o.playing ? '일시정지' : '재생'}">${o.playing ? I.pause : I.play}</button>
           <button class="ib md" data-act="next" aria-label="다음 곡">${I.next}</button>
