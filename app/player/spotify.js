@@ -168,7 +168,7 @@ class SpotifyPlayer extends EventEmitter {
   }
   // 듣던 목록(받아 둔 곡 목록)에 있는 곡으로 넘어갔으면 목록이 그대로이므로 다시 묻지 않는다
   async inList(id) {
-    if (this.chain) return this.chain.ids.includes(id);
+    if (this.chain) return this.chainAt(this.known.get(id) || { id }) >= 0;
     const l = this.s.listId, tracks = l && await this.ready(this.cache.get('t:' + l)?.value);
     return !!tracks?.some((t) => t.id === id);
   }
@@ -220,9 +220,17 @@ class SpotifyPlayer extends EventEmitter {
     this.later = quiet && (fresh || !!this.later);
     this.guessed = null;
     if (!fresh) track.colors = old.colors;
-    // 곡만 따로 튼 동안에는 Spotify가 목록을 알려 주지 않는다(context 없음). 목록이 오거나 모르는 곡이 나오면 다른 데서 새로 튼 것이므로 이어 붙이지 않는다
-    if (this.chain && Date.now() > this.chain.until && (p.context?.uri || !this.chain.ids.includes(track.id))) this.chain = null;
-    const listId = this.chain ? this.chain.listId : p.context?.uri?.match(/^spotify:playlist:(\w+)$/)?.[1] || (/:collection$/.test(p.context?.uri || '') ? LIKED : null);
+    // 곡만 따로 튼 동안에는 Spotify가 목록을 알려 주지 않는다(context 없음). 목록이 오거나 목록 밖 곡이 세 곡 이어지면 다른 데서 새로 튼 것이므로 이어 붙이지 않는다
+    // 대기열에 넣은 곡이나 Spotify가 다른 판으로 바꿔 튼 곡이 한두 곡 끼는 것만으로는 그만두지 않는다
+    const linked = p.item?.linked_from, from = linked && (linked.uri || `spotify:track:${linked.id}`);
+    if (from && from !== track.id) track.linkedFrom = from; // MPRIS로 같은 곡을 다시 받아도 알 수 있게 곡 정보에 남긴다
+    const c = this.chain, at = this.chainAt(track);
+    if (c && Date.now() > c.until) {
+      if (at >= 0) c.out = 0; else if (c.last !== track.id) c.out = (c.out || 0) + 1;
+      c.last = track.id;
+      if (p.context?.uri || c.out >= 3) this.chain = null;
+    }
+    const listId = this.chain && (at >= 0 || Date.now() <= c.until) ? this.chain.listId : p.context?.uri?.match(/^spotify:playlist:(\w+)$/)?.[1] || (/:collection$/.test(p.context?.uri || '') ? LIKED : null);
     const vol = p.device?.volume_percent;
     Object.assign(this.s, { progressMs: p.progress_ms || 0, at: Date.now() });
     if (fresh && !same) this.s.liked = !!track.liked;
@@ -400,12 +408,14 @@ class SpotifyPlayer extends EventEmitter {
   async extendChain(track, progressMs) {
     const c = this.chain;
     if (!c || c.busy || c.ids.length <= 100 || Date.now() <= c.until) return; // 100곡까지는 처음에 전부 넘겼으므로 다시 틀 필요가 없다
-    const at = c.ids.indexOf(track.id);
+    const at = this.chainAt(track);
     if (at < 0 || (at - c.start + c.ids.length) % c.ids.length < 50) return;
     c.busy = true; c.until = Date.now() + 30000; // 실패하면 30초 뒤에 다시 해 본다
     try { await this.control('PUT', '/me/player/play', { uris: wrapSlice(c.ids, at, 100), position_ms: progressMs }); c.start = at; c.until = Date.now() + 3000; }
     finally { c.busy = false; }
   }
+  // 이어 붙이는 목록에서 이 곡의 자리. Spotify가 다른 판으로 바꿔 튼 곡(linkedFrom)은 원래 곡의 자리로 친다. 없으면 -1
+  chainAt(track) { const ids = this.chain?.ids || [], at = ids.indexOf(track.id); return at < 0 && track.linkedFrom ? ids.indexOf(track.linkedFrom) : at; }
   // 셔플 중에는 플레이리스트 순서가 아니라 Spotify가 실제로 이어 틀 곡 순서를 쓴다
   async upNext() { return (await this.nextTracks()).map((t) => t.id); }
   // 지금 곡 뒤에 Spotify가 실제로 이어 틀 곡들(곡 정보 포함). 보고 있는 목록에 지금 곡이 없을 때 '다음 재생'으로 보여 주고, 셔플 중 다음 곡을 미리 알아 두는 데도 쓴다
@@ -568,7 +578,7 @@ class SpotifyPlayer extends EventEmitter {
     };
     return max === VIEW_MAX ? this.cached('t:' + id, 300000, load) : load();
   }
-  know(t) { if (t) { const k = this.known.get(t.id); if (k) { t.colors ||= k.colors; t.liked ??= k.liked; t.checked ??= k.checked; } this.known.set(t.id, t); } return t; }
+  know(t) { if (t) { const k = this.known.get(t.id); if (k) { t.colors ||= k.colors; t.liked ??= k.liked; t.checked ??= k.checked; t.linkedFrom ??= k.linkedFrom; } this.known.set(t.id, t); } return t; }
   async recent() {
     const d = await this.api('GET', '/me/player/recently-played?limit=20');
     return [...new Map(d.items.map((i) => this.know(toTrack(i.track))).filter(Boolean).map((t) => [t.id, t])).values()].slice(0, 4);
