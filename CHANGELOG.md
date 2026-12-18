@@ -2,6 +2,17 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전
+
+2026-12-18 · [yunho09](https://github.com/yunho09) · [PR #8](https://github.com/vikira12/music-on-desk/pull/8), [PR #9](https://github.com/vikira12/music-on-desk/pull/9)
+
+- 가로 바의 펼치기·닫기 버튼을 다시 맨 오른쪽으로 옮겼습니다. 자리를 미리 잡아 두어 마우스를 올려도 재생 버튼과 제목이 밀리지 않습니다. 대신 바 오른쪽 끝에 그만큼 빈자리가 늘 있습니다.
+- 정렬한 순서로 듣거나 「좋아요 표시한 곡」을 듣다가 플레이리스트 밖의 곡이 나오던 문제를 고쳤습니다. 대기열에 넣은 곡처럼 목록에 없는 곡이 한두 곡 끼어도 목록을 계속 이어 틉니다. 목록에 없는 곡이 세 곡 이어지거나 Spotify 앱에서 다른 목록을 틀면 그만둡니다.
+
+### 다듬음 ([vikira12](https://github.com/vikira12))
+
+- 로그인·오류 안내 화면에서 버튼과 닫기 버튼이 붙지 않게 했습니다.
+
 ## [0.3.3](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.3)
 
 2026-12-18 · [vikira12](https://github.com/vikira12)

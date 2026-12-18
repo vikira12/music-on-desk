@@ -85,8 +85,12 @@ async function main() {
   const w0 = await js(`document.querySelector('[data-fill]').style.width`);
   await wait(1200);
   ok('진행 바가 움직임', w0 !== await js(`document.querySelector('[data-fill]').style.width`));
-  await move('.bar .title'); await wait(250);
-  ok('마우스를 올리면 펼치기·닫기 표시', (await js(`document.querySelector('.hov').offsetWidth`)) >= 20);
+  // 펼치기·닫기는 자리를 늘 차지하므로 폭이 아니라 보이는지(투명도)를 본다
+  const hovShown = () => js(`+getComputedStyle(document.querySelector('.bar .hov')).opacity`);
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(500);
+  ok('마우스를 올리기 전에는 펼치기·닫기 숨김', (await hovShown()) === 0, String(await hovShown()));
+  await move('.bar .title'); await wait(500);
+  ok('마우스를 올리면 펼치기·닫기 표시', (await hovShown()) > 0.95 && (await js(`document.querySelector('.hov').offsetWidth`)) >= 20, String(await hovShown()));
   await shot('02-bar-hover');
 
   // 마우스를 막 올리자마자 누른 버튼도 들어간다 (올릴 때 컨트롤이 밀리지 않는다)
@@ -483,7 +487,8 @@ async function main() {
   await js(`gyeot.ui('set', 'skin', 'vinyl')`);
   screen.getCursorScreenPoint = real;
 
-  for (const s of ['loading', 'login', 'nodevice', 'offline', 'error']) { p.simulate(s); await wait(250); await shot('15-bar-' + s); }
+  for (const s of ['loading', 'login', 'nodevice', 'offline', 'error']) { p.simulate(s); await wait(250); await shot('15-bar-' + s);
+    if (s === 'login') ok('안내 화면의 버튼과 닫기가 붙지 않음', (await js(`document.querySelector('.bar .hov').getBoundingClientRect().left - document.querySelector('.bar .btn').getBoundingClientRect().right`)) >= 8); }
   ok('오류 상태 화면', (await text('.bar .title-text')) === 'Spotify 응답 없음');
   await click('[data-act="action"]', 300); ok('다시 시도', (await has('.bar .ctrls')) && p.state().status === 'ready');
   // 켤 때 플레이리스트를 못 불러왔어도(네트워크·로그인 전) 나중에 커버에 올리면 다시 불러와 목록이 열려야 한다

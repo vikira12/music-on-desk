@@ -267,6 +267,7 @@
 .bar .hov { display: flex; flex-direction: column; gap: 2px; flex: none; width: 22px; opacity: 0; transform: translateX(6px);
   transition: opacity var(--dur-base), transform var(--dur-base) var(--ease); } /* 자리를 미리 잡아 두어 호버로 컨트롤이 밀리지 않는다 */
 .bar:hover .hov, .bar.is-hover .hov, .bar .hov.always { opacity: 1; transform: none; }
+.bar .hov.always { margin-left: 0; } /* 안내 화면의 닫기는 앞 버튼과 붙지 않게 (app.css의 -8px를 되돌린다) */
 .tile { flex: none; width: 48px; height: 48px; border-radius: 10px; display: grid; place-items: center; background: var(--hover); color: var(--text-2); }
 .tile svg { width: 22px; height: 22px; }
 .inline-toast { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
