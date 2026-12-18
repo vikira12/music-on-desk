@@ -264,10 +264,9 @@
 .bar .art .disc, .bar .art .disc-sheen { width: 44px; height: 44px; left: 16px; top: 2px; }
 .bar .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .bar .ctrls { display: flex; align-items: center; gap: 1px; flex: none; }
-.bar .hov { display: flex; flex-direction: column; gap: 2px; flex: none; width: 0; margin-left: -12px; opacity: 0; transform: translateX(10px); overflow: hidden;
-  transition: width var(--dur-base) var(--ease), margin var(--dur-base) var(--ease), opacity var(--dur-base), transform var(--dur-base) var(--ease); } /* H1 */
-.bar:hover .hov, .bar.is-hover .hov, .bar .hov.always { width: 22px; margin-left: -4px; opacity: 1; transform: none; }
-.bar .hov.always { margin-left: 0; }
+.bar .hov { display: flex; flex-direction: column; gap: 2px; flex: none; width: 22px; opacity: 0; transform: translateX(6px);
+  transition: opacity var(--dur-base), transform var(--dur-base) var(--ease); } /* 자리를 미리 잡아 두어 호버로 컨트롤이 밀리지 않는다 */
+.bar:hover .hov, .bar.is-hover .hov, .bar .hov.always { opacity: 1; transform: none; }
 .tile { flex: none; width: 48px; height: 48px; border-radius: 10px; display: grid; place-items: center; background: var(--hover); color: var(--text-2); }
 .tile svg { width: 22px; height: 22px; }
 .inline-toast { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
