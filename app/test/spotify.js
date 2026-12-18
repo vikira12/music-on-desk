@@ -97,8 +97,17 @@ const T = (n) => ({ uri: 'spotify:track:' + n, name: '곡' + n, artists: [{ name
     await p.apply(alone(60)); await wait(20);
     const ext = JSON.parse(plays().at(-1).body);
     assert.ok(plays().length === n0 + 2 && ext.uris.length === 100 && ext.uris[0] === ids[59] && ext.uris[99] === ids[158] && ext.position_ms === 5000, '절반쯤 지나면 지금 곡부터 다음 100곡을 이어 붙인다: ' + JSON.stringify([ext.uris[0], ext.uris[99], ext.position_ms]));
-    p.chain.until = 0; await p.apply(alone(999)); await wait(20);
-    assert.ok(!p.chain, '목록에 없는 곡을 틀면 이어 붙이기를 멈춘다');
+    // 대기열에 넣은 곡이나 Spotify가 다른 판으로 바꿔 튼 곡이 한두 곡 끼어도 이어 붙이기를 계속한다
+    p.chain.until = 0; await p.apply(alone(998)); await wait(20);
+    assert.ok(p.chain && p.state().context.listId !== 'abc', '목록 밖 곡 한 곡이 끼어도 이어 붙이기를 멈추지 않는다');
+    await p.apply(alone(110)); await wait(20);
+    assert.ok(plays().length === n0 + 3 && JSON.parse(plays().at(-1).body).uris[0] === ids[109] && p.state().context.listId === 'abc', '끼어든 곡이 지나가면 다시 이어 붙인다');
+    p.chain.until = 0; await p.apply(alone('R', { item: { ...T('R'), linked_from: { id: '120', uri: ids[119] } } })); await wait(20);
+    assert.ok(p.chain && p.state().context.listId === 'abc', 'Spotify가 다른 판으로 바꿔 튼 곡은 목록 안의 곡으로 친다');
+    for (const n of [997, 998]) await p.apply(alone(n));
+    assert.ok(p.chain, '목록 밖 곡 두 곡까지는 기다린다');
+    await p.apply(alone(999)); await wait(20);
+    assert.ok(!p.chain, '목록 밖 곡이 세 곡 이어지면 이어 붙이기를 멈춘다');
     // 이어 붙이면 안 되는 때: 듣던 것을 뺏거나 저절로 재생되지 않아야 한다
     for (const [why, state, keep] of [['일시정지', { is_playing: false }, true], ['셔플', { shuffle_state: true }, true], ['다른 목록', { context: { uri: 'spotify:playlist:other' } }, false], ['앨범', { context: { uri: 'spotify:album:zz' } }, false]]) {
       await start(); n0 = plays().length; await p.apply(alone(120, state)); await wait(20);
