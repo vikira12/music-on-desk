@@ -8,6 +8,15 @@ const NAME = 'org.mpris.MediaPlayer2.spotify', PATH = '/org/mpris/MediaPlayer2',
 const GDBUS = fs.existsSync('/usr/bin/gdbus') ? '/usr/bin/gdbus' : 'gdbus';
 const ENV = { ...process.env, LC_ALL: 'C' }; // '이름의 주인이 없음' 같은 문장을 영어로 받아야 알아볼 수 있다
 
+const gdbus = (args) => new Promise((ok, no) => execFile(GDBUS, args, { env: ENV, timeout: 3000 }, (e, out) => (e ? no(e) : ok(out))));
+// 줄이 찍힐 때마다 onLine을 부른다
+function watch(args, onLine) {
+  const c = spawn(GDBUS, args, { env: ENV, stdio: ['ignore', 'pipe', 'ignore'] });
+  let buf = '';
+  c.stdout.setEncoding('utf8').on('data', (d) => { buf += d; const lines = buf.split('\n'); buf = lines.pop(); lines.forEach(onLine); });
+  return c;
+}
+
 // gdbus가 찍는 GVariant 글자를 JS 값으로 바꾼다 ({'a': <'b'>, 'n': <uint64 5>} 등)
 function parse(text) {
   let i = 0;
@@ -21,7 +30,11 @@ function parse(text) {
     if (c === '<') { i++; const v = value(); ws(); i++; return v; }
     if (c === "'" || c === '"') {
       let s = ''; i++;
-      for (; text[i] !== c; i++) s += text[i] === '\\' ? { n: '\n', t: '\t' }[text[++i]] ?? text[i] : text[i];
+      for (; text[i] !== c; i++) {
+        const u = text.slice(i).match(/^\\(?:u([\da-f]{4})|U([\da-f]{8}))/); // 이모지를 잇는 글자처럼 보이지 않는 글자는 \u200d 꼴로 찍힌다
+        if (u) { s += String.fromCodePoint(parseInt(u[1] || u[2], 16)); i += u[0].length - 1; }
+        else s += text[i] === '\\' ? { n: '\n', t: '\t' }[text[++i]] ?? text[i] : text[i];
+      }
       i++; return s;
     }
     const word = text.slice(i).match(/^[\w.+-]+/)?.[0] || '';
@@ -53,13 +66,8 @@ class Mpris extends EventEmitter {
   // deps(시험용): run(args) → stdout, watch(args) → 줄마다 부르는 자식 프로세스
   constructor(deps = {}) {
     super();
-    this.run = deps.run || ((args) => new Promise((ok, no) => execFile(GDBUS, args, { env: ENV, timeout: 3000 }, (e, out) => (e ? no(e) : ok(out)))));
-    this.watch = deps.watch || ((args, onLine) => {
-      const c = spawn(GDBUS, args, { env: ENV, stdio: ['ignore', 'pipe', 'ignore'] });
-      let buf = '';
-      c.stdout.on('data', (d) => { buf += d; const lines = buf.split('\n'); buf = lines.pop(); lines.forEach(onLine); });
-      return c;
-    });
+    this.run = deps.run || gdbus;
+    this.watch = deps.watch || watch;
     this.present = false;
   }
   // 신호가 오거나 앱이 켜지고 꺼질 때 'change'를 알린다. gdbus가 없으면 아무것도 하지 않는다(그대로 폴링)
@@ -92,4 +100,4 @@ class Mpris extends EventEmitter {
     await this.run(args);
   }
 }
-module.exports = { Mpris, parse, toState };
+module.exports = { Mpris, PATH, PLAYER, gdbus, watch, parse, toState };

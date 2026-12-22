@@ -6,6 +6,7 @@ const { MockPlayer } = require('./player/mock');
 const { SpotifyPlayer } = require('./player/spotify');
 const { Mpris } = require('./player/mpris');
 const { Smtc } = require('./player/smtc');
+const { YtMpris } = require('./player/ytmpris');
 const { YtMusicPlayer } = require('./player/ytmusic');
 const { Hub } = require('./player/hub');
 const { pick } = require('./colors');
@@ -61,16 +62,16 @@ async function coverColors(url) {
   const img = nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer()));
   return img.isEmpty() ? null : pick(img.resize({ width: 48, height: 48 }).toBitmap());
 }
-// YouTube Music 커버: Windows가 준 그림을 화면에 넣을 크기로 줄이고 배경에 쓸 색을 고른다
+// YouTube Music 커버: 받은 그림을 화면에 넣을 크기로 줄이고 배경에 쓸 색을 고른다
 function ytmImage(buf) {
   const img = nativeImage.createFromBuffer(buf);
   if (img.isEmpty()) return null;
   const { width, height } = img.getSize(), side = Math.min(width, height), box = img.crop({ x: Math.round((width - side) / 2), y: Math.round((height - side) / 2), width: side, height: side }); // 영상 썸네일(16:9)은 가운데만
   return { cover: 'data:image/jpeg;base64,' + (side > 320 ? box.resize({ width: 320, height: 320, quality: 'good' }) : box).toJPEG(86).toString('base64'), colors: pick(box.resize({ width: 48, height: 48 }).toBitmap()) };
 }
-// Spotify와 YouTube Music을 한 플레이어로 묶는다. YouTube Music은 Windows에서만, 설치한 YouTube Music 앱이 Windows에 알려 주는 재생 상태로 조종한다
+// Spotify와 YouTube Music을 한 플레이어로 묶는다. YouTube Music은 앱이나 브라우저가 운영체제(Windows는 SMTC, 리눅스는 MPRIS)에 알려 주는 재생 상태로 조종한다
 function createPlayer() {
-  const bridge = process.platform === 'win32' && !process.env.GYEOTNUN_DEMO ? new Smtc({ dir: app.getPath('userData') }) : null;
+  const bridge = process.env.GYEOTNUN_DEMO ? null : process.platform === 'win32' ? new Smtc({ dir: app.getPath('userData') }) : LINUX ? new YtMpris() : null;
   return new Hub(createSpotify(), new YtMusicPlayer({ bridge, image: ytmImage }), [...MockPlayer.COMMANDS, 'source']);
 }
 function createSpotify() {

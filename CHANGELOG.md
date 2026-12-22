@@ -2,6 +2,12 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전
+
+2026-12-23 · [yunho09](https://github.com/yunho09) · [PR #10](https://github.com/vikira12/music-on-desk/pull/10)
+
+- Linux에서도 YouTube Music을 조종할 수 있습니다. Firefox는 탭에서 틀어도 되고, Chrome 계열은 [README의 명령](README.md#linux)으로 띄운 YouTube Music 전용 창에서 틀면 됩니다. 평소 쓰는 Chrome의 탭과 거기에 설치한 앱은 다른 사이트와 구별할 수 없어 연결되지 않습니다. 실제 Chrome·Firefox에 흉내 낸 페이지를 띄워 확인했고, 실제 YouTube Music으로는 아직 확인하지 못했습니다.
+
 ## [0.3.5](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.5)
 
 2026-12-22 · [vikira12](https://github.com/vikira12)

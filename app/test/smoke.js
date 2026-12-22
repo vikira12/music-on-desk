@@ -560,8 +560,8 @@ async function main() {
     ok('다시 누르면 YouTube Music으로', (await has('.card .yt-logo')) && (await text('.card .title-text')) === '유튜브에서 듣는 곡');
     // 설정의 계정 칸은 YouTube Music을 듣는 중에도 Spotify 연결 상태를 보여 준다
     await click('[data-act="nav"][data-to="settings"]', 400);
-    { const t = await js(`document.querySelector('.panel').textContent`); // YouTube Music 줄은 Windows에서만 보인다
-      ok('설정: YouTube Music을 듣는 중에도 Spotify 계정 상태를 보여 줌', t.includes('가짜 데이터로 체험 중') && (LINUX ? !t.includes('YouTube Music') : t.includes('연결됨 · 재생·멈춤·이전·다음만 돼요')), t.slice(-120)); }
+    { const t = await js(`document.querySelector('.panel').textContent`);
+      ok('설정: YouTube Music을 듣는 중에도 Spotify 계정 상태를 보여 줌', t.includes('가짜 데이터로 체험 중') && t.includes('연결됨 · 재생·멈춤·이전·다음만 돼요'), t.slice(-120)); }
     await click('.p-head [data-act="back"]', 400);
     // 이 앱에서 Spotify 곡을 틀면 YouTube Music을 멈추고 Spotify로 넘어간다
     sent.length = 0; await js(`gyeot.player('playList', 'drive', 0)`); await wait(400);

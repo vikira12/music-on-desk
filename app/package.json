@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron . --ozone-platform=x11",
     "setup": "electron . --install",
-    "test": "node test/unit.js && node test/spotify.js && node test/mpris.js && node test/ytmusic.js && electron test/smoke.js --ozone-platform=x11"
+    "test": "node test/unit.js && node test/spotify.js && node test/mpris.js && node test/ytmusic.js && node test/ytmpris.js && electron test/smoke.js --ozone-platform=x11"
   },
   "devDependencies": {
     "electron": "45.7.0"
