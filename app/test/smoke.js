@@ -78,8 +78,26 @@ async function main() {
   ok('포커스를 뺏지 않음', LINUX || (!win.isFocusable() && !win.isFocused()));
   const { keys } = await js('gyeot.init().then((d) => d.settings)');
   console.log('      단축키:', JSON.stringify(keys));
-  ok('전역 단축키 4개 등록', ['toggle', 'next', 'prev', 'fold'].every((k) => keys[k] && globalShortcut.isRegistered('Control+Alt+' + keys[k])));
+  ok('전역 단축키 6개 등록', ['toggle', 'next', 'prev', 'fold', 'volUp', 'volDown'].every((k) => keys[k] && globalShortcut.isRegistered('Control+Alt+' + keys[k])));
   ok('작은 바로 시작', (await has('.bar')) && (await text('.bar .title-text')) === '밤 산책');
+  // 음량 단축키. 실제 키 대신 같은 일을 하는 명령(--volup, --voldown)으로 누른 것처럼 한다
+  { const press = (k) => app.emit('second-instance', {}, ['x', '--' + k]), sent = [], real = p.volume;
+    p.volume = (v) => { sent.push(v); return real.call(p, v); };
+    p.volume(43); sent.length = 0;
+    press('volup'); await wait(150);
+    ok('음량 올리기: 5의 배수로 맞춰 올리고 바에 잠깐 보여 줌', p.state().volume === 45 && (await text('.bar .inline-toast')) === '음량 45%', p.state().volume + ' ' + (await text('.bar .inline-toast')));
+    await wait(300); sent.length = 0;
+    for (let i = 0; i < 6; i++) { press('voldown'); await wait(15); } // 꾹 누른 것처럼 잇달아
+    ok('잇달아 눌러도 화면은 바로 바뀜', (await text('.bar .inline-toast')) === '음량 15%', await text('.bar .inline-toast'));
+    await wait(600);
+    ok('잇달아 누르면 마지막 값만 몇 번에 나눠 보냄', p.state().volume === 15 && sent.length <= 3 && sent.at(-1) === 15, JSON.stringify(sent));
+    for (let i = 0; i < 5; i++) press('voldown'); await wait(500);
+    ok('0 아래로 내려가지 않음', p.state().volume === 0 && (await text('.bar .inline-toast')) === '음량 0%', String(p.state().volume));
+    p.mute(true); p.volume(98); await wait(50); press('volup'); press('volup'); await wait(500);
+    ok('100 위로 올라가지 않음', p.state().volume === 100 && !p.state().muted, String(p.state().volume));
+    await wait(1500);
+    ok('음량 표시는 잠깐 뒤 사라짐', !(await has('.bar .inline-toast')) && (await text('.bar .title-text')) === '밤 산책');
+    p.volume = real; p.volume(64); await wait(100); }
   ok('글꼴 로드', await js(`document.fonts.check("14px 'Pretendard Variable'")`));
   await shot('01-bar');
   const w0 = await js(`document.querySelector('[data-fill]').style.width`);
@@ -501,6 +519,56 @@ async function main() {
     ok('처음 목록 불러오기에 실패해도 커버에 올리면 목록이 열림', await has('.bar-pan .mini-pan'));
     errors.length = n;
     win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(600); }
+
+  // ---- YouTube Music (흉내 낸 재생 상태. 실제로는 Windows에서 설치한 YouTube Music 앱이 알려 준다) ----
+  { const y = ctx.ytm, sent = [], away = async () => { win.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 }); await wait(400); };
+    y.bridge = { send: (c, a) => sent.push(a == null ? c : `${c} ${a}`), stop() {} };
+    const ys = (x) => ({ app: 'Chrome._crx_cinhimbnkkghhklpknlkffjgod', status: 'Playing', title: '유튜브에서 듣는 곡', artist: '유튜브 가수', album: '', pos: 30000, end: 180000, at: Date.now(), next: true, prev: true, seek: true, ...x });
+    const spTitle = p.track.title;
+    ok('YouTube Music이 없으면 조종할 곳을 바꾸는 버튼이 없음', !(await has('.src-switch')) && (await has('.bar .sp-icon')));
+    y.feed(ys()); await wait(400);
+    ok('YouTube Music이 재생을 시작하면 그 곡을 보여 줌', (await text('.bar .title-text')) === '유튜브에서 듣는 곡' && (await has('.bar .yt-icon')) && !(await has('.bar .sp-icon')), await text('.bar .title-text'));
+    ok('YouTube Music에서는 셔플·좋아요 버튼을 두지 않음', !(await has('.bar [data-act="shuffle"]')) && !(await has('.bar [data-act="like"]')) && (await has('.bar [data-act="prev"]')) && (await has('.bar [data-act="next"]')));
+    // Windows에서 받은 커버 그림(data: 주소)이 실제로 그려진다
+    y.thumb({ b64: require('electron').nativeImage.createFromBitmap(Buffer.alloc(96 * 64 * 4, 0x90), { width: 96, height: 64 }).toPNG().toString('base64') }); await wait(400);
+    ok('YouTube Music 커버 표시', await js(`(() => { const i = document.querySelector('.bar img.cover'); return !!i && i.src.startsWith('data:image/') && i.naturalWidth === 64 && i.naturalHeight === 64; })()`));
+    ok('커버에서 고른 색을 배경에 씀', /--cover:#[0-9a-f]{6}/i.test(await js(`document.querySelector('.bar').getAttribute('style')`)));
+    await shot('19-ytm-bar');
+    await click('.bar [data-act="toggle"]'); ok('멈춤이 YouTube Music으로 가고 화면이 바로 바뀜', sent.at(-1) === 'pause' && !(await has('.bar.is-playing')), sent.join());
+    y.feed(ys({ status: 'Paused' })); await click('.bar [data-act="toggle"]'); ok('다시 재생', sent.at(-1) === 'play' && (await has('.bar.is-playing')));
+    y.feed(ys());
+    await click('.bar [data-act="next"]'); await click('.bar [data-act="prev"]'); ok('다음·이전 곡 명령', sent.slice(-2).join() === 'next,prev');
+    await move('.bar .art'); await wait(700);
+    ok('커버에 올려도 Spotify 목록을 띄우지 않음', !(await has('.bar-pan')));
+    { const before = p.state().volume; app.emit('second-instance', {}, ['x', '--volup']); await wait(200);
+      ok('YouTube Music을 듣는 중 음량 단축키: Spotify 음량을 건드리지 않고 안내만 함', p.state().volume === before && (await text('.bar .inline-toast')) === 'YouTube Music 음량은 그 앱에서 바꿔요', await text('.bar .inline-toast'));
+      await wait(1500); }
+    await away();
+    await click('[data-act="expand"]', 600);
+    ok('큰 카드: YouTube Music 표시, 좋아요·셔플·반복·음량 없음', (await has('.card .yt-logo')) && !(await has('.card .sp-logo')) && !(await has('.card [data-act="like"]')) && !(await has('.card [data-act="shuffle"]')) && !(await has('.card [data-act="repeat"]')) && !(await has('.card .vol')) && (await text('.card .times span:last-child')) === '3:00');
+    ok('큰 카드에서 Spotify 플레이리스트·검색으로 갈 수 있음', (await has('.card .foot [data-to="lists"]')) && (await has('.card .foot [data-to="search"]')) && !(await has('.card [data-act="open-spotify"]')));
+    await shot('19-ytm-card');
+    { const q = await at('.card [data-slide="seek"]'); win.webContents.sendInputEvent({ type: 'mouseMove', ...q }); win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...q }); win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...q }); await wait(200);
+      ok('진행 바를 누르면 YouTube Music의 재생 위치를 옮김', /^seek \d+$/.test(sent.at(-1)) && Math.abs(Number(sent.at(-1).split(' ')[1]) - 90000) < 5000, sent.at(-1)); }
+    y.feed(ys({ end: 0, seek: false, title: '길이를 모르는 곡' })); await wait(300);
+    ok('길이를 모르는 곡은 진행 바를 누를 수 없고 시간 자리를 비워 둠', !(await has('.card [data-slide="seek"]')) && (await text('.card .times span:last-child')) === '-:--' && (await js(`document.querySelector('.card .track-bar [data-fill]').style.width`)) === '0%');
+    y.feed(ys()); await wait(300);
+    // 둘 다 켜져 있으면 표시를 눌러 조종할 곳을 바꾼다
+    await click('.card .head .src-switch', 400);
+    ok('표시를 누르면 Spotify로 바뀜', (await has('.card .sp-logo')) && (await text('.card .title-text')) === spTitle && (await has('.card [data-act="like"]')) && ctx.hub.state().source === 'spotify', await text('.card .title-text'));
+    await click('.card .head .src-switch', 400);
+    ok('다시 누르면 YouTube Music으로', (await has('.card .yt-logo')) && (await text('.card .title-text')) === '유튜브에서 듣는 곡');
+    // 설정의 계정 칸은 YouTube Music을 듣는 중에도 Spotify 연결 상태를 보여 준다
+    await click('[data-act="nav"][data-to="settings"]', 400);
+    { const t = await js(`document.querySelector('.panel').textContent`); // YouTube Music 줄은 Windows에서만 보인다
+      ok('설정: YouTube Music을 듣는 중에도 Spotify 계정 상태를 보여 줌', t.includes('가짜 데이터로 체험 중') && (LINUX ? !t.includes('YouTube Music') : t.includes('연결됨 · 재생·멈춤·이전·다음만 돼요')), t.slice(-120)); }
+    await click('.p-head [data-act="back"]', 400);
+    // 이 앱에서 Spotify 곡을 틀면 YouTube Music을 멈추고 Spotify로 넘어간다
+    sent.length = 0; await js(`gyeot.player('playList', 'drive', 0)`); await wait(400);
+    ok('Spotify 곡을 틀면 YouTube Music을 멈추고 Spotify로', sent.join() === 'pause' && ctx.hub.state().source === 'spotify' && (await text('.card .title-text')) === p.track.title, sent.join());
+    y.feed(null); await wait(300);
+    ok('YouTube Music 앱이 꺼지면 바꾸는 버튼이 사라짐', !(await has('.src-switch')) && (await has('.card .sp-logo')));
+    await click('[data-act="collapse"]', 500); await away(); }
 
   await js(`document.querySelector('[data-act="close"]').click()`); await wait(200);
   ok('닫으면 숨김', !win.isVisible());

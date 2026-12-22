@@ -52,6 +52,14 @@ button.art { -webkit-app-region: no-drag; }
 .sp-logo { border: 0; border-radius: 0; opacity: 1; background: url(img/spotify-full-black.svg) center / contain no-repeat; }
 .mode-dark .sp-icon { background-image: url(img/spotify-icon-white.svg); }
 .mode-dark .sp-logo { background-image: url(img/spotify-full-white.svg); }
+/* YouTube Music을 조종하는 중임을 알리는 표시. YouTube 로고를 흉내 내지 않고 평범한 재생 모양과 글자로 적는다 */
+.yt-icon { flex: none; width: 21px; height: 21px; display: inline-grid; place-items: center; color: var(--text-2); }
+.yt-icon svg { width: 19px; height: 19px; }
+.yt-logo { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 23px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-2); white-space: nowrap; }
+.yt-logo svg { width: 19px; height: 19px; }
+/* 둘 다 켜져 있을 때: 표시를 누르면 조종할 곳을 바꾼다 */
+.src-switch { flex: none; display: inline-flex; align-items: center; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.src-switch:hover { background: var(--hover); box-shadow: 0 0 0 3px var(--hover); }
 
 /* 리눅스는 창을 플레이어 크기로 자르므로 바깥 그림자를 끈다 */
 .linux .gp, .linux .mini { box-shadow: none !important; }

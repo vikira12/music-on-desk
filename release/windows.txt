@@ -10,6 +10,10 @@ music on desk - Windows용
    Client secret은 넣지 마세요. 비워 두면 가짜 곡으로 화면만 볼 수 있습니다.
 3. "music on desk.exe"를 실행하고 로그인을 누릅니다.
 
+[YouTube Music] 브라우저에서 music.youtube.com을 앱으로 설치해 거기서 곡을 틀면
+   그 곡을 보여 주고 재생·멈춤·이전·다음을 조종합니다. 따로 설정할 것은 없습니다.
+   (브라우저 탭으로 들으면 연결되지 않습니다. 자세한 내용은 README)
+
 [아이콘과 자동 시작] 이 폴더에서 PowerShell을 열고 한 번만 실행합니다.
    & ".\music on desk.exe" --install
 

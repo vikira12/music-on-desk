@@ -5,6 +5,9 @@ const layout = require('./layout');
 const { MockPlayer } = require('./player/mock');
 const { SpotifyPlayer } = require('./player/spotify');
 const { Mpris } = require('./player/mpris');
+const { Smtc } = require('./player/smtc');
+const { YtMusicPlayer } = require('./player/ytmusic');
+const { Hub } = require('./player/hub');
 const { pick } = require('./colors');
 const { matchSong } = require('./match');
 const Subs = require('./renderer/subs');
@@ -58,7 +61,19 @@ async function coverColors(url) {
   const img = nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer()));
   return img.isEmpty() ? null : pick(img.resize({ width: 48, height: 48 }).toBitmap());
 }
+// YouTube Music 커버: Windows가 준 그림을 화면에 넣을 크기로 줄이고 배경에 쓸 색을 고른다
+function ytmImage(buf) {
+  const img = nativeImage.createFromBuffer(buf);
+  if (img.isEmpty()) return null;
+  const { width, height } = img.getSize(), side = Math.min(width, height), box = img.crop({ x: Math.round((width - side) / 2), y: Math.round((height - side) / 2), width: side, height: side }); // 영상 썸네일(16:9)은 가운데만
+  return { cover: 'data:image/jpeg;base64,' + (side > 320 ? box.resize({ width: 320, height: 320, quality: 'good' }) : box).toJPEG(86).toString('base64'), colors: pick(box.resize({ width: 48, height: 48 }).toBitmap()) };
+}
+// Spotify와 YouTube Music을 한 플레이어로 묶는다. YouTube Music은 Windows에서만, 설치한 YouTube Music 앱이 Windows에 알려 주는 재생 상태로 조종한다
 function createPlayer() {
+  const bridge = process.platform === 'win32' && !process.env.GYEOTNUN_DEMO ? new Smtc({ dir: app.getPath('userData') }) : null;
+  return new Hub(createSpotify(), new YtMusicPlayer({ bridge, image: ytmImage }), [...MockPlayer.COMMANDS, 'source']);
+}
+function createSpotify() {
   if (process.env.GYEOTNUN_DEMO) return new MockPlayer();
   let clientId = '';
   // 내려받은 버전은 실행 파일 옆의 config.json, 소스로 실행할 때는 app/config.json
@@ -71,7 +86,7 @@ function createPlayer() {
     fetch: (url, o) => net.fetch(url, { ...o, cache: 'no-store', credentials: 'omit' }),
     colors: coverColors, mpris: LINUX ? new Mpris() : null, open: (url) => { if (/^(https:\/\/accounts\.spotify\.com\/|spotify:)/.test(url)) shell.openExternal(url); } });
 }
-const key = (cmd) => () => Promise.resolve(player[cmd]()).catch((e) => console.error(cmd, e.message)); // 단축키
+const key = (cmd) => () => Promise.resolve().then(() => player[cmd]()).catch((e) => console.error(cmd, e.message)); // 단축키. 바로 실패하는 명령(YouTube Music 앱이 꺼진 때 등)도 여기서 받는다
 
 // ---------- 구독 알림 ----------
 const hooks = {
@@ -200,11 +215,31 @@ function resetPosition() {
   showWindow();
 }
 
+// 단축키로 음량을 5씩 올리고 내린다(5의 배수에 맞춘다). 꾹 누르면 잇달아 들어오므로 화면은 바로 바꾸고, Spotify에는 0.22초에 한 번만 마지막 값을 보낸다
+let vol = null;
+function nudgeVolume(dir) {
+  const s = player.state();
+  if (s.status !== 'ready' || !s.track) return;
+  if (s.source === 'ytmusic') return send('volume', null); // YouTube Music은 다른 앱에서 음량을 바꿀 수 없다
+  const from = vol ? vol.to : s.muted ? 0 : s.volume;
+  const to = Math.max(0, Math.min(100, dir > 0 ? Math.floor(from / 5) * 5 + 5 : Math.ceil(from / 5) * 5 - 5));
+  send('volume', to);
+  if (vol) { vol.to = to; return; }
+  vol = { to };
+  const flush = () => {
+    const v = vol.to;
+    Promise.resolve().then(() => player.volume(v)).catch((e) => console.error('volume', e.message));
+    setTimeout(() => { if (vol.to !== v) flush(); else vol = null; }, 220);
+  };
+  flush();
+}
+
 function registerShortcuts() {
   // 다른 앱이 이미 쓰는 키면 다음 후보를 쓰고, 실제로 등록된 키를 설정 화면에 보여준다
   const map = {
     toggle: [['Space', 'P', 'F9'], key('toggle')], next: [['Right', 'F11'], key('next')],
-    prev: [['Left', 'F10'], key('prev')], fold: [['M', 'F12'], () => send('fold')]
+    prev: [['Left', 'F10'], key('prev')], fold: [['M', 'F12'], () => send('fold')],
+    volUp: [['Up', 'PageUp', 'F8'], () => nudgeVolume(1)], volDown: [['Down', 'PageDown', 'F7'], () => nudgeVolume(-1)]
   };
   for (const [name, [cands, fn]] of Object.entries(map)) keys[name] = cands.find((k) => globalShortcut.register('Control+Alt+' + k, fn)) || null;
 }
@@ -213,7 +248,7 @@ function registerIpc() {
   const fromUs = (e) => e.sender === win.webContents;
   ipcMain.handle('init', (e) => fromUs(e) && ({ settings: uiSettings(), layout: place, state: player.state() }));
   ipcMain.handle('player', async (e, cmd, args) => {
-    if (!fromUs(e) || !MockPlayer.COMMANDS.includes(cmd)) throw new Error('알 수 없는 명령: ' + cmd);
+    if (!fromUs(e) || ![...MockPlayer.COMMANDS, 'source'].includes(cmd)) throw new Error('알 수 없는 명령: ' + cmd);
     return player[cmd](...args);
   });
   ipcMain.handle('match', (e, song) => fromUs(e) && matchSong((q) => player.search(q), { title: String(song.title), artist: String(song.artist) }));
@@ -247,8 +282,9 @@ if (process.argv.includes('--install')) {
 else {
   app.on('second-instance', (_e, argv) => {
     // 리눅스(Wayland)에서는 전역 단축키가 막히므로, 시스템 단축키에 이 명령을 연결해 쓸 수 있게 한다
-    const cmd = ['toggle', 'next', 'prev', 'fold'].find((c) => argv.includes('--' + c));
+    const cmd = ['toggle', 'next', 'prev', 'fold', 'volup', 'voldown'].find((c) => argv.includes('--' + c));
     if (argv.includes('--quit')) app.quit();
+    else if (cmd === 'volup' || cmd === 'voldown') nudgeVolume(cmd === 'volup' ? 1 : -1);
     else if (cmd) cmd === 'fold' ? send('fold') : key(cmd)();
     else if (win) showWindow();
   });
@@ -274,7 +310,7 @@ else {
   });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { if (settings) writeSettings(); });
-  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); player?.stop(); });
 }
 
-module.exports = { hooks, checkSubs, get win() { return win; }, get player() { return player; }, get settings() { return settings; }, get place() { return place; } };
+module.exports = { hooks, checkSubs, get win() { return win; }, get player() { return player.main; }, get hub() { return player; }, get ytm() { return player.ytm; }, get settings() { return settings; }, get place() { return place; } };

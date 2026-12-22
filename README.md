@@ -1,6 +1,6 @@
 # music on desk
 
-바탕화면 위에 항상 떠 있는 작은 Spotify 플레이어입니다. 소리는 Spotify 앱이 내고, 이 앱은 리모컨 역할을 합니다.
+바탕화면 위에 항상 떠 있는 작은 Spotify 플레이어입니다. 소리는 Spotify 앱이 내고, 이 앱은 리모컨 역할을 합니다. Windows에서는 YouTube Music도 조종할 수 있습니다.
 
 ![Windows](https://img.shields.io/badge/Windows-11-informational) ![Ubuntu](https://img.shields.io/badge/Ubuntu-시험_중-orange)
 
@@ -11,7 +11,8 @@
 - 플레이리스트 안 곡 정렬과 정렬한 순서대로 재생, 끌어서 플레이리스트 순서 바꾸기
 - 멜론 곡 목록을 붙여넣어 Spotify 플레이리스트로 옮기기
 - 구독료 비교와 결제일 알림
-- 다른 앱을 쓰는 중에도 되는 단축키
+- 다른 앱을 쓰는 중에도 되는 단축키 (재생·멈춤, 이전·다음 곡, 음량, 접기·펼치기)
+- YouTube Music 리모컨 (Windows, [아래 설명](#youtube-music-windows))
 
 ## 화면
 
@@ -76,12 +77,32 @@ sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
 
 ### Ubuntu에서 다른 점
 
-- **단축키:** Wayland에서는 다른 앱을 쓰는 중에 앱 단축키가 안 될 수 있습니다. 앱을 켜 둔 채 **설정 → 키보드 → 사용자 지정 단축키**에 아래 명령을 등록하세요. `--toggle` 대신 `--next`, `--prev`, `--fold`도 됩니다.
+- **단축키:** Wayland에서는 다른 앱을 쓰는 중에 앱 단축키가 안 될 수 있습니다. 앱을 켜 둔 채 **설정 → 키보드 → 사용자 지정 단축키**에 아래 명령을 등록하세요. `--toggle` 대신 `--next`, `--prev`, `--fold`, `--volup`, `--voldown`도 됩니다.
   ```
   /압축을/푼/위치/start.sh --toggle
   ```
 - **로그인 저장:** `gnome-keyring`으로 암호화합니다. 없으면 켤 때마다 로그인해야 합니다.
 - **화면:** 바깥 그림자가 없고, 누르면 다른 창처럼 포커스를 가져갑니다.
+
+## YouTube Music (Windows)
+
+YouTube Music을 **앱으로 설치**해 두고 거기서 곡을 틀면, music on desk가 그 곡을 보여 주고 조종합니다. 따로 로그인하거나 설정할 것은 없습니다.
+
+> **시험 중:** 만든 사람이 YouTube Music 구독이 없어 실제 YouTube Music으로는 아직 확인하지 못했습니다. 흉내 낸 재생 상태로만 시험했습니다. 써 보고 되는지, 안 되는지 [이슈](https://github.com/vikira12/music-on-desk/issues)로 알려 주시면 고치겠습니다.
+
+1. Chrome이나 Edge에서 `music.youtube.com`을 엽니다.
+2. Chrome은 주소창 오른쪽의 설치 아이콘(또는 ⋮ → 전송, 저장, 공유 → 페이지를 앱으로 설치), Edge는 ⋯ → 앱 → 이 사이트를 앱으로 설치를 누릅니다.
+3. 설치된 YouTube Music 창에서 곡을 틉니다.
+
+| 되는 것 | 안 되는 것 |
+|---|---|
+| 곡 제목·가수·커버 보기, 재생·멈춤, 이전·다음 곡, 재생 위치 옮기기, 재생 단축키 | 플레이리스트 보기, 검색, 좋아요, 셔플·반복, 음량 |
+
+- YouTube Music에는 다른 앱이 재생을 조종하는 공식 방법이 없습니다. 그래서 Windows가 미디어 키와 음량 창에 쓰는 재생 정보를 받아 씁니다. 안 되는 것들은 YouTube Music 창에서 하면 됩니다.
+- **브라우저 탭으로 들으면 연결되지 않습니다.** 탭은 브라우저 전체가 한 덩어리로 잡혀 YouTube Music인지 알 수 없기 때문입니다.
+- Spotify와 YouTube Music 가운데 **방금 재생을 시작한 쪽**을 보여 줍니다. 둘 다 켜져 있으면 곡 정보 옆의 표시를 눌러 바꿀 수 있습니다. 이 앱에서 Spotify 곡을 틀면 YouTube Music은 멈춥니다.
+- 처음 켤 때 Windows에 들어 있는 C# 컴파일러로 작은 도우미 프로그램(`app/player/smtc.cs`)을 한 번 만들어 씁니다. 메모리는 30MB쯤 씁니다.
+- Spotify Client ID 없이 YouTube Music만 써도 됩니다. YouTube Music을 틀지 않는 동안에는 가짜 곡이 보입니다.
 
 ## 다른 기기, 다른 계정
 
@@ -111,7 +132,7 @@ WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(
 | `design/` | 화면 디자인 원본 |
 | `app/main.js` | 창, 트레이, 단축키, 알림 |
 | `app/desktop.js` | Windows·Linux별 아이콘과 자동 시작 |
-| `app/player/` | Spotify 연결(`spotify.js`)과 가짜 플레이어(`mock.js`) |
+| `app/player/` | Spotify 연결(`spotify.js`), YouTube Music 리모컨(`ytmusic.js`, `smtc.js`, `smtc.cs`), 둘을 묶는 `hub.js`, 가짜 플레이어(`mock.js`) |
 | `app/renderer/` | 화면 |
 
 ## 만든 사람
@@ -125,6 +146,6 @@ WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(
 
 ## 알아둘 점
 
-- Spotify, 멜론과 관계없는 개인 프로젝트입니다. Spotify 로고와 이름은 Spotify AB의 상표이며 [디자인 가이드라인](https://developer.spotify.com/documentation/design)을 따릅니다.
+- Spotify, YouTube Music, 멜론과 관계없는 개인 프로젝트입니다. Spotify 로고와 이름은 Spotify AB의 상표이며 [디자인 가이드라인](https://developer.spotify.com/documentation/design)을 따릅니다.
 - 글꼴 Pretendard는 SIL Open Font License 1.1을 따릅니다(`app/renderer/fonts/LICENSE.txt`).
 - 요금표는 2026-12-16에 조사한 값이며 자동으로 바뀌지 않습니다.

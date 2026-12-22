@@ -38,7 +38,8 @@
     offline: S('<path d="M3 3l18 18M8.6 16.4a4.8 4.8 0 0 1 6.2-.5M5.2 12.9a9.6 9.6 0 0 1 4.6-2.6M18.8 12.9a9.7 9.7 0 0 0-2.4-1.7M2 9.3a14.6 14.6 0 0 1 4.2-2.5M22 9.3a14.6 14.6 0 0 0-11.5-3.7"/><circle cx="12" cy="19.6" r="1" fill="currentColor" stroke="none"/>'),
     error: S('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.3" r="1" fill="currentColor" stroke="none"/>'),
     spinner: '<svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke-opacity=".25"/><path d="M19.5 12A7.5 7.5 0 0 0 12 4.5"/></svg>',
-    emptySearch: S('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3M8.5 11h5"/>')
+    emptySearch: S('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3M8.5 11h5"/>'),
+    ytm: S('<circle cx="12" cy="12" r="8.7"/><path d="M10.2 8.6v6.8l5.6-3.4z" fill="currentColor" stroke="none"/>')
   };
 
   const MSG = {
@@ -56,10 +57,10 @@
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const cls = (...a) => a.filter(Boolean).join(' ');
   const fmt = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-  const pctOf = (o) => (o.track ? Math.min(100, o.progress / o.track.durationMs * 100).toFixed(2) : 0) + '%';
+  const pctOf = (o) => (o.track?.durationMs ? Math.min(100, o.progress / o.track.durationMs * 100).toFixed(2) : 0) + '%'; // 길이를 모르는 곡(YouTube Music이 알려 주지 않을 때)은 0%
 
-  /* 커버: 'c1' 같은 예시 색 또는 이미지 주소 */
-  const isUrl = (c) => /^https:/.test(c || '');
+  /* 커버: 'c1' 같은 예시 색 또는 이미지 주소 (YouTube Music 커버는 Windows에서 받은 그림이라 data: 주소) */
+  const isUrl = (c) => /^(https:|data:image\/)/.test(c || '');
   function cover(c0, label, extra = '', style = '') {
     const c = c0 || 'c6';
     const at = `aria-label="${esc(label)}"${style ? ` style="${style}"` : ''}`;
@@ -71,7 +72,7 @@
     const hex = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v : '#191414');
     const colors = t?.colors ? `--cover:${hex(t.colors[0])};--cover2:${hex(t.colors[1])};` : '';
     return {
-      cls: cls(`skin-${s.skin}`, `mode-${s.dark ? 'dark' : 'light'}`, colors ? '' : 'track-' + (t && !isUrl(t.cover) ? esc(t.cover) : 'fail'), s.alpha <= 55 ? 'alpha-40' : s.alpha <= 80 ? 'alpha-70' : ''),
+      cls: cls(`skin-${s.skin}`, `mode-${s.dark ? 'dark' : 'light'}`, colors ? '' : 'track-' + (t?.cover && !isUrl(t.cover) ? esc(t.cover) : 'fail'), s.alpha <= 55 ? 'alpha-40' : s.alpha <= 80 ? 'alpha-70' : ''),
       style: `${colors}--bg-alpha:${s.alpha / 100}`
     };
   }
@@ -81,6 +82,15 @@
     return `<button class="ib${size}${o.shuffle ? ' on' : ''}" data-act="shuffle" aria-label="${name}" aria-pressed="${!!o.shuffle}" title="${smart ? '스마트 셔플 (Spotify 앱에서 켠 상태)' : name}">${smart ? I.smart : I.shuffle}</button>`; };
   const half = (slide) => (slide ? slide.slice(-1) : '');
   const LOGO = '<span class="sp-icon" title="Spotify"></span>';
+  /* 지금 조종하는 곳(Spotify 또는 YouTube Music). 둘 다 켜져 있으면 누르면 다른 쪽으로 넘어간다 */
+  const ytm = (o) => o.source === 'ytmusic';
+  const NAMES = { spotify: 'Spotify', ytmusic: 'YouTube Music' };
+  function srcMark(o, big) {
+    const y = ytm(o), other = (o.sources || []).find((x) => x !== (o.source || 'spotify'));
+    const mark = y ? (big ? `<span class="yt-logo">${I.ytm}<span>YouTube Music</span></span>` : `<span class="yt-icon" title="YouTube Music">${I.ytm}</span>`)
+      : big ? '<span class="sp-logo" role="img" aria-label="Spotify" title="Spotify"></span>' : LOGO;
+    return other ? `<button class="src-switch" data-act="source" data-to="${other}" aria-label="지금 ${NAMES[o.source || 'spotify']} · 누르면 ${NAMES[other]}(으)로 바꾸기" title="누르면 ${NAMES[other]}(으)로 바꾸기">${mark}</button>` : mark;
+  }
 
   /* 곡명: 곡이 바뀐 직후(slide)에는 한 글자씩. 넘치는 곡명은 shift만큼 왕복 스크롤 */
   function titleText(t, slide, shift) {
@@ -115,24 +125,25 @@
         <div class="ctrls"><button class="ib" disabled aria-label="이전 곡">${I.prev}</button><button class="ib play" disabled aria-label="불러오는 중" style="opacity:1">${I.spinner}</button><button class="ib" disabled aria-label="다음 곡">${I.next}</button><button class="ib" disabled aria-label="좋아요">${I.plus}</button></div>`;
     } else {
       const meta = o.toast
-        ? `<div class="inline-toast txt">${I.added}<span>${esc(o.toast.text)}</span></div><div class="sub txt">${LOGO}<span>${esc(t.title)} · ${esc(t.artist)}</span></div>`
-        : `<div class="title txt" title="${esc(t.title)}">${titleText(t, o.slide, o.shift)}${badge(t)}</div><div class="sub txt">${LOGO}${eq(o.playing)}<span>${esc(t.artist)}</span></div>`;
+        ? `<div class="inline-toast txt">${I[o.toast.icon] || I.added}<span>${esc(o.toast.text)}</span></div><div class="sub txt">${srcMark(o)}<span>${esc(t.title)} · ${esc(t.artist)}</span></div>`
+        : `<div class="title txt" title="${esc(t.title)}">${titleText(t, o.slide, o.shift)}${badge(t)}</div><div class="sub txt">${srcMark(o)}${eq(o.playing)}<span>${esc(t.artist)}</span></div>`;
+      const y = ytm(o), seek = y && !o.can?.seek ? '' : ' data-slide="seek" role="slider" aria-label="재생 위치"'; // YouTube Music은 셔플·좋아요를 다른 앱에서 바꿀 수 없어 버튼을 두지 않는다
       // 펼치기·닫기(.hov)는 맨 오른쪽. 자리를 미리 잡아 두어 마우스를 올려도 컨트롤이 밀리지 않는다
       body = `
         <button class="art${o.slide ? ' swap-' + half(o.slide) : ''}" data-act="cover" aria-label="초소형으로 접기" title="누르면 초소형으로 접기" style="padding:0;border:0;background:none;cursor:pointer">${disc}${cover(t.cover, '앨범 커버: ' + t.title)}</button>
         <div class="meta${o.slide ? ' slide-' + o.slide : ''}" data-key="${o.toast ? 'toast' : 'song'}">${meta}</div>
         <div class="ctrls">
-          ${shufBtn(o, '')}
+          ${y ? '' : shufBtn(o, '')}
           <button class="ib" data-act="prev" aria-label="이전 곡">${I.prev}</button>
           <button class="ib play" data-act="toggle" aria-label="${o.playing ? '일시정지' : '재생'}">${o.playing ? I.pause : I.play}</button>
           <button class="ib" data-act="next" aria-label="다음 곡">${I.next}</button>
-          ${likeBtn(o.liked, '')}
+          ${y ? '' : likeBtn(o.liked, '')}
         </div>
         <div class="hov">
           <button class="ib xs" data-act="expand" aria-label="큰 카드로 펼치기" title="펼치기">${I.expand}</button>
           <button class="ib xs" data-act="close" aria-label="닫기" title="닫기">${I.close}</button>
         </div>
-        <div class="prog-line" data-slide="seek" role="slider" aria-label="재생 위치"><i data-fill style="width:${pctOf(o)}"></i></div>`;
+        <div class="prog-line"${seek}><i data-fill style="width:${pctOf(o)}"></i></div>`;
     }
     return `<div class="${root}" style="${lk.style}" role="region" aria-label="미니 플레이어">${aura}${body}</div>`;
   }
@@ -143,7 +154,7 @@
     const root = cls('gp card', lk.cls, o.status === 'ready' && o.playing && 'is-playing', o.enter && 'enter-' + o.enter);
     const head = `
       <div class="head">
-        <span class="sp-logo" role="img" aria-label="Spotify" title="Spotify"></span><span class="grow"></span>
+        ${m || !t ? '<span class="sp-logo" role="img" aria-label="Spotify" title="Spotify"></span>' : srcMark(o, true)}<span class="grow"></span>
         <button class="ib sm" data-act="nav" data-to="settings" aria-label="설정" title="설정">${I.settings}</button>
         <button class="ib sm" data-act="collapse" aria-label="작은 바로 접기" title="접기">${I.collapse}</button>
         <button class="ib sm" data-act="close" aria-label="닫기" title="닫기">${I.close}</button>
@@ -161,30 +172,36 @@
         <div class="prog"><div class="track-bar"></div><div class="times num"><span>-:--</span><span>-:--</span></div></div>
         <div class="main-ctrls"><span style="width:40px"></span><button class="ib md" disabled aria-label="이전 곡">${I.prev}</button><button class="ib play lg" disabled aria-label="불러오는 중" style="opacity:1">${I.spinner}</button><button class="ib md" disabled aria-label="다음 곡">${I.next}</button><span style="width:40px"></span></div>`;
     } else {
-      const p = pctOf(o), rep = o.repeat;
+      const p = pctOf(o), rep = o.repeat, y = ytm(o), gap = '<span style="width:40px"></span>';
       body = `
         <div class="stage${o.slide ? ' swap-' + half(o.slide) : ''}">${disc}${cover(t.cover, '앨범 커버: ' + t.title, 'lg')}</div>
         <div class="info">
           <div class="meta${o.slide ? ' slide-' + o.slide : ''}">
             <div class="title txt" title="${esc(t.title)}">${titleText(t, o.slide, o.shift)}${badge(t)}</div>
-            <div class="sub txt">${LOGO}${eq(o.playing)}<span>${esc(t.artist)}</span></div>
+            <div class="sub txt">${srcMark(o)}${eq(o.playing)}<span>${esc(t.artist)}</span></div>
           </div>
-          ${likeBtn(o.liked, 'md')}
+          ${y ? '' : likeBtn(o.liked, 'md')}
         </div>
         <div class="prog">
-          <div class="track-bar" data-slide="seek" role="slider" aria-label="재생 위치"><i data-fill style="width:${p}"></i><b data-knob style="left:${p}"></b></div>
-          <div class="times num"><span data-cur>${fmt(o.progress)}</span><span>${fmt(t.durationMs)}</span></div>
+          <div class="track-bar"${y && !o.can?.seek ? '' : ' data-slide="seek" role="slider" aria-label="재생 위치"'}><i data-fill style="width:${p}"></i><b data-knob style="left:${p}"></b></div>
+          <div class="times num"><span data-cur>${fmt(o.progress)}</span><span>${t.durationMs ? fmt(t.durationMs) : '-:--'}</span></div>
         </div>
         <div class="main-ctrls">
-          ${shufBtn(o, ' md')}
+          ${y ? gap : shufBtn(o, ' md')}
           <button class="ib md" data-act="prev" aria-label="이전 곡">${I.prev}</button>
           <button class="ib play lg" data-act="toggle" aria-label="${o.playing ? '일시정지' : '재생'}">${o.playing ? I.pause : I.play}</button>
           <button class="ib md" data-act="next" aria-label="다음 곡">${I.next}</button>
-          <button class="ib md${rep !== 'off' ? ' on' : ''}" data-act="repeat" aria-label="${rep === 'one' ? '한 곡 반복' : rep === 'all' ? '전체 반복' : '반복 꺼짐'}" title="반복">${rep === 'one' ? I.repeatOne : I.repeat}</button>
+          ${y ? gap : `<button class="ib md${rep !== 'off' ? ' on' : ''}" data-act="repeat" aria-label="${rep === 'one' ? '한 곡 반복' : rep === 'all' ? '전체 반복' : '반복 꺼짐'}" title="반복">${rep === 'one' ? I.repeatOne : I.repeat}</button>`}
         </div>`;
     }
     const vol = o.muted ? 0 : o.volume;
-    const foot = m || !t || o.status === 'loading' ? '' : `
+    // YouTube Music을 듣는 중: 음량·담기는 YouTube Music 앱에서 한다. 플레이리스트와 검색은 Spotify 것이라 그대로 둔다(거기서 곡을 틀면 Spotify로 넘어간다)
+    const foot = m || !t || o.status === 'loading' ? '' : ytm(o) ? `
+      <div class="foot">
+        <span class="cap txt" style="flex:1;min-width:0">음량·좋아요는 YouTube Music 앱에서</span>
+        <button class="ib sm" data-act="nav" data-to="lists" aria-label="Spotify 플레이리스트" title="Spotify 플레이리스트">${I.library}</button>
+        <button class="ib sm" data-act="nav" data-to="search" aria-label="Spotify에서 검색" title="Spotify에서 검색">${I.search}</button>
+      </div>` : `
       <div class="foot">
         <div class="vol">
           <button class="ib sm" data-act="mute" aria-label="${o.muted ? '음소거 해제' : '음소거'}" title="음량">${o.muted ? I.muted : I.volume}</button>
@@ -198,7 +215,7 @@
     return `<div class="${root}" style="${lk.style}" role="region" aria-label="플레이어 카드">${aura}${head}${body}${foot}${toastHtml(o.toast)}</div>`;
   }
 
-  const toastHtml = (t) => (t ? `<div class="toast" role="status" data-key="${t.id}">${I.check}<span>${esc(t.text)}</span>${t.undo ? '<button class="undo" data-act="undo">실행 취소</button>' : ''}</div>` : '');
+  const toastHtml = (t) => (t ? `<div class="toast" role="status" data-key="${t.id}">${I[t.icon] || I.check}<span>${esc(t.text)}</span>${t.undo ? '<button class="undo" data-act="undo">실행 취소</button>' : ''}</div>` : '');
   const won = (n) => n.toLocaleString('ko-KR') + '원';
 
   /* ---------- 패널 공통 ---------- */
@@ -308,10 +325,10 @@
 
   /* ---------- 설정 ---------- */
   function settings(o) {
-    const s = o.settings, inUse = o.status !== 'login';
+    const s = o.settings, sp = o.spotify || o, inUse = sp.status !== 'login', has = (o.sources || []).includes('ytmusic');
     const seg = (name, key, list) => `<div class="set-row" style="min-height:36px"><span class="lbl">${name}</span><div class="seg" role="radiogroup" aria-label="${name}">${list.map(([v, l]) => `<button class="${v === s[key] ? 'sel' : ''}" role="radio" aria-checked="${v === s[key]}" data-act="set" data-name="${key}" data-val="${v}">${l}</button>`).join('')}</div></div>`;
     const a = (s.alpha - 40) / 60 * 100;
-    const kbd = (label, keys) => `<div class="set-row kbd-row"><span class="lbl">${label}</span><span class="kbd">${['Ctrl', 'Alt', ...keys.map((k) => ({ Right: '→', Left: '←' }[k] || k || '없음'))].map((k) => `<kbd>${k}</kbd>`).join('')}</span></div>`;
+    const kbd = (label, keys) => `<div class="set-row kbd-row"><span class="lbl">${label}</span><span class="kbd">${['Ctrl', 'Alt', ...keys.map((k) => ({ Right: '→', Left: '←', Up: '↑', Down: '↓', PageUp: 'PgUp', PageDown: 'PgDn' }[k] || k || '없음'))].map((k) => `<kbd>${k}</kbd>`).join('')}</span></div>`;
     const name = o.user?.name || '';
     return panel(o, '설정', `${backBtn()}<h2 class="txt">설정</h2><span class="cap num">music on desk ${esc(s.version)}</span>`, `
       <div class="p-body" data-key="settings" style="padding:4px 8px 8px">
@@ -325,9 +342,10 @@
         <div class="set-row" style="min-height:36px"><span class="lbl">PC를 켤 때 자동 시작</span><button class="switch${s.autoStart ? ' on' : ''}" data-act="auto-start" role="switch" aria-checked="${s.autoStart}" aria-label="PC를 켤 때 자동 시작"></button></div>
         <button class="row" data-act="nav" data-to="subs" style="min-height:40px"><span class="meta" style="font-size:13px;font-weight:540">구독료 · 결제일</span><span class="end">${I.chevron}</span></button>
         <p class="sec-label">단축키 <span style="font-weight:450">· 다른 앱을 쓰는 중에도 작동</span></p>
-        ${kbd('재생 / 일시정지', [s.keys.toggle])}${kbd('다음·이전 · 접기/펼치기', [s.keys.next, s.keys.prev, s.keys.fold])}
+        ${kbd('재생 / 일시정지', [s.keys.toggle])}${kbd('다음·이전 · 접기/펼치기', [s.keys.next, s.keys.prev, s.keys.fold])}${kbd('음량 올리기·내리기', [s.keys.volUp, s.keys.volDown])}
         <p class="sec-label">계정</p>
-        <div class="set-row" style="min-height:48px"><div style="display:flex;align-items:center;gap:10px;min-width:0"><span class="avatar">${inUse ? esc(Array.from(name)[0] || '?') : '–'}</span><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="txt" style="font-weight:650">${inUse ? esc(name) : '로그인 전'}</span><span class="cap">${o.demo ? '가짜 데이터로 체험 중' : inUse ? 'Spotify 계정 연결됨' : 'Spotify 계정을 연결해 주세요'}</span></div></div><button class="btn ghost" data-act="${inUse ? 'logout' : 'login'}">${inUse ? '로그아웃' : '로그인'}</button></div>
+        <div class="set-row" style="min-height:48px"><div style="display:flex;align-items:center;gap:10px;min-width:0"><span class="avatar">${inUse ? esc(Array.from(name)[0] || '?') : '–'}</span><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="txt" style="font-weight:650">${inUse ? esc(name) : '로그인 전'}</span><span class="cap">${sp.demo ? '가짜 데이터로 체험 중' : inUse ? 'Spotify 계정 연결됨' : 'Spotify 계정을 연결해 주세요'}</span></div></div><button class="btn ghost" data-act="${inUse ? 'logout' : 'login'}">${inUse ? '로그아웃' : '로그인'}</button></div>
+        ${s.linux ? '' : `<div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">YouTube Music</span><span class="cap">${has ? '연결됨 · 재생·멈춤·이전·다음만 돼요' : '설치한 YouTube Music 앱에서 곡을 틀면 연결돼요'}</span></div>${has ? `<span class="end" style="color:var(--accent)">${I.check}</span>` : ''}</div>`}
       </div>`, false);
   }
 

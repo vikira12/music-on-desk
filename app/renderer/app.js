@@ -22,7 +22,7 @@
   const progress = () => {
     if (!P.track) return 0;
     if (scrub?.kind === 'seek') return scrub.f * P.track.durationMs;
-    return Math.min(P.track.durationMs, P.progressMs + (P.playing && P.status === 'ready' ? Date.now() - P.at : 0));
+    return Math.min(P.track.durationMs || Infinity, P.progressMs + (P.playing && P.status === 'ready' ? Date.now() - P.at : 0)); // 길이를 모르는 곡은 막지 않는다
   };
   const reason = (e) => /Error: !(.+)$/.exec(e.message)?.[1]
     || (/Restriction violated/i.test(e.message) ? '지금은 그 곡을 바로 틀 수 없어요. Spotify 앱에서 한 번 재생한 뒤 다시 눌러 보세요'
@@ -88,7 +88,7 @@
   }
   function tick() {
     if (!P?.track || P.status !== 'ready') return;
-    const ms = progress(), pct = (ms / P.track.durationMs * 100).toFixed(2) + '%';
+    const ms = progress(), pct = (P.track.durationMs ? Math.min(100, ms / P.track.durationMs * 100) : 0).toFixed(2) + '%';
     const bar = stage.querySelector('[data-slide="seek"], .mini-prog');
     if (bar) { bar.querySelector('[data-fill]').style.width = pct; const k = bar.querySelector('[data-knob]'); if (k) k.style.left = pct; }
     const cur = stage.querySelector('[data-cur]'); if (cur) cur.textContent = G.fmt(ms);
@@ -117,11 +117,11 @@
     else if (ui.view === 'bar') morph('shrink');
     else if (ui.view !== 'grow' && ui.view !== 'shrink') go('bar', 'collapse');
   }
-  function flash(text, undo) {
+  function flash(text, undo, icon) {
     clearTimeout(tToast);
-    ui.toast = { id: 't' + ++toastId, text, undo };
+    ui.toast = { id: icon && ui.toast?.icon === icon ? ui.toast.id : 't' + ++toastId, text, undo, icon }; // 음량처럼 잇달아 바뀌는 알림은 같은 자리에서 글자만 바꾼다
     render();
-    tToast = setTimeout(() => { ui.toast = null; render(); }, undo ? 3500 : 2000);
+    tToast = setTimeout(() => { ui.toast = null; render(); }, undo ? 3500 : icon ? 1400 : 2000);
   }
 
   /* ---------- 데이터 ---------- */
@@ -333,6 +333,8 @@
     panCache.set(id, fresh);
     if (!drawn || !cached || !sameTracks(cached, fresh)) show(fresh);
   }
+  // 마우스를 올리면 뜨는 목록은 Spotify 플레이리스트라서, YouTube Music을 듣는 중에는 띄우지 않는다
+  const canPan = () => P.status === 'ready' && P.source !== 'ytmusic';
   let tWarm;
   stage.addEventListener('mouseover', (e) => {
     const row = e.target.closest?.('[data-act="pan-list"]'); // 목록 위에 잠깐 머물면 그 곡들을 미리 받아 둔다
@@ -341,13 +343,13 @@
   stage.addEventListener('mouseover', (e) => {
     if (ui.view === 'bar') { // 바: 앨범 커버나 목록 위에 있을 때만 열어 둔다
       clearTimeout(tHover);
-      if (e.target.closest('.art, .bar-pan')) { if (!ui.open && !press && P.status === 'ready') tHover = setTimeout(() => openPan(), 150); }
+      if (e.target.closest('.art, .bar-pan')) { if (!ui.open && !press && canPan()) tHover = setTimeout(() => openPan(), 150); }
       else if (ui.open) closePanSoon();
       return;
     }
     if (!e.target.closest('.mini-host')) return;
     clearTimeout(tHover);
-    if (!ui.open && !press && P.status === 'ready') tHover = setTimeout(() => openPan(), 150);
+    if (!ui.open && !press && canPan()) tHover = setTimeout(() => openPan(), 150);
   });
   stage.addEventListener('mouseout', (e) => {
     if (ui.view === 'bar') { if (!e.relatedTarget?.closest?.('.art, .bar-pan')) closePanSoon(); return; }
@@ -502,6 +504,7 @@
       try { await call('like', id, on); } catch { return; }
       loadLists();
     },
+    source: (d) => run('source', d.to),
     undo: () => { const u = ui.toast?.undo; clearTimeout(tToast); ui.toast = null; render(); u?.(); },
     cover: () => morph('shrink'),
     expand: () => go('card', 'expand'),
@@ -646,9 +649,9 @@
     const shufChanged = P.shuffle !== undefined && s.shuffle !== undefined && P.shuffle !== s.shuffle;
     P = s;
     if (s.nextCover && nextImg.src !== s.nextCover && /^https:/.test(s.nextCover)) nextImg.src = s.nextCover; // 다음 커버를 미리 받아 둔다
+    if (!canPan()) ui.open = false;
     if (shufChanged) { ui.panReal = null; realFor = ''; setTimeout(() => ui.open && syncNext(), 700); } // 셔플을 켜고 끄면 이어 틀 곡이 바뀌므로 대기열을 다시 받는다 (Spotify가 섞는 시간을 잠깐 기다린다)
     if (changed) { ab = !ab; ui.slide = `${dir}-${ab ? 'a' : 'b'}`; dir = 'next'; if (!scrub) ui.toast = null; }
-    if (P.status !== 'ready') ui.open = false;
     if (ui.open && ui.panTracks) { // 곡이 바뀌면(목록을 눌러 재생을 시작한 때도) 목록이 '지금 곡부터'를 따라간다
       ui.panOrder = playOrder(ui.panList, ui.panTracks);
       if (changed) { ui.panShuf = null; ui.panReal = null; if (ui.panSort === 'shuffle') ui.panSort = ''; }
@@ -660,6 +663,13 @@
   api.on('settings', (s) => { if (S) { S = s; shifts.clear(); render(); } });
   api.on('visible', (v) => { document.body.style.display = v ? '' : 'none'; if (v && S) render(); });
   api.on('fold', fold);
+  // 단축키로 음량을 바꿨을 때: 소리 말고도 눈으로 알 수 있게 잠깐 보여 준다
+  api.on('volume', (v) => {
+    if (!S || !P.track) return;
+    if (v == null) return flash('YouTube Music 음량은 그 앱에서 바꿔요', null, 'muted');
+    P.volume = v; P.muted = false;
+    flash(`음량 ${v}%`, null, v ? 'volume' : 'muted');
+  });
   api.on('open', (v) => S && go(v));
   api.init().then(async (d) => {
     S = d.settings; L = d.layout; P = d.state;
