@@ -1,11 +1,11 @@
-// YouTube Music 리모컨. YouTube Music에는 재생을 조종하는 공식 API가 없어, 설치한 YouTube Music 앱이 Windows에 알려 주는 재생 상태를 받아 쓴다.
+// YouTube Music 리모컨. YouTube Music에는 재생을 조종하는 공식 API가 없어, YouTube Music을 튼 앱이나 브라우저가 운영체제에 알려 주는 재생 상태를 받아 쓴다.
 // 그래서 곡 정보와 재생·멈춤·이전·다음·이동만 된다. 플레이리스트·좋아요·셔플·음량은 YouTube Music 앱에서 한다
 const { EventEmitter } = require('node:events');
 
 const NO = '!YouTube Music에서는 쓸 수 없어요';
 
 class YtMusicPlayer extends EventEmitter {
-  // deps: bridge(Smtc 등: 'state'·'thumb' 이벤트, start, stop, send), image(Buffer) → { cover, colors } | null
+  // deps: bridge(Windows는 Smtc, 리눅스는 YtMpris: 'state'·'thumb' 이벤트, start, stop, send), image(Buffer) → { cover, colors } | null
   constructor(deps = {}) {
     super();
     this.bridge = deps.bridge || null;
@@ -29,7 +29,7 @@ class YtMusicPlayer extends EventEmitter {
     return { source: 'ytmusic', status: 'ready', demo: false, track: s.track, playing: s.playing, progressMs: this.position(), at: Date.now(),
       shuffle: false, smart: false, repeat: 'off', volume: 0, muted: false, liked: false, context: { listId: null }, can: { next: !!this.sess?.next, prev: !!this.sess?.prev, seek: !!(this.sess?.seek && s.track?.durationMs) } };
   }
-  // Windows가 알려 준 상태. 앱이 꺼졌거나 아직 곡이 없으면 null
+  // 운영체제가 알려 준 상태. 앱이 꺼졌거나 아직 곡이 없으면 null
   feed(sess) {
     const now = Date.now(), was = this.s.track;
     this.sess = sess && sess.title ? sess : null;
@@ -41,7 +41,7 @@ class YtMusicPlayer extends EventEmitter {
       track: { id, title: sess.title, artist: sess.artist || '', durationMs: sess.end > 0 ? sess.end : 0, cover: this.art?.cover || null, colors: this.art?.colors || null, explicit: false },
       playing, progressMs: Math.max(0, sess.pos + (playing && fresh ? now - sess.at : 0)), at: now
     };
-    // 방금 누른 것은 Windows가 아직 옛 상태를 알려 줘도 되돌리지 않는다
+    // 방금 누른 것은 운영체제가 아직 옛 상태를 알려 줘도 되돌리지 않는다
     const p = this.pin;
     if (p && now < p.until && same) {
       if (p.playing !== undefined) { if (p.playing === playing) delete p.playing; else next.playing = p.playing; }

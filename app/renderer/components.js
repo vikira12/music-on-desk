@@ -59,7 +59,7 @@
   const fmt = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const pctOf = (o) => (o.track?.durationMs ? Math.min(100, o.progress / o.track.durationMs * 100).toFixed(2) : 0) + '%'; // 길이를 모르는 곡(YouTube Music이 알려 주지 않을 때)은 0%
 
-  /* 커버: 'c1' 같은 예시 색 또는 이미지 주소 (YouTube Music 커버는 Windows에서 받은 그림이라 data: 주소) */
+  /* 커버: 'c1' 같은 예시 색 또는 이미지 주소 (YouTube Music 커버는 운영체제에서 받은 그림이라 data: 주소) */
   const isUrl = (c) => /^(https:|data:image\/)/.test(c || '');
   function cover(c0, label, extra = '', style = '') {
     const c = c0 || 'c6';
@@ -345,7 +345,7 @@
         ${kbd('재생 / 일시정지', [s.keys.toggle])}${kbd('다음·이전 · 접기/펼치기', [s.keys.next, s.keys.prev, s.keys.fold])}${kbd('음량 올리기·내리기', [s.keys.volUp, s.keys.volDown])}
         <p class="sec-label">계정</p>
         <div class="set-row" style="min-height:48px"><div style="display:flex;align-items:center;gap:10px;min-width:0"><span class="avatar">${inUse ? esc(Array.from(name)[0] || '?') : '–'}</span><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="txt" style="font-weight:650">${inUse ? esc(name) : '로그인 전'}</span><span class="cap">${sp.demo ? '가짜 데이터로 체험 중' : inUse ? 'Spotify 계정 연결됨' : 'Spotify 계정을 연결해 주세요'}</span></div></div><button class="btn ghost" data-act="${inUse ? 'logout' : 'login'}">${inUse ? '로그아웃' : '로그인'}</button></div>
-        ${s.linux ? '' : `<div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">YouTube Music</span><span class="cap">${has ? '연결됨 · 재생·멈춤·이전·다음만 돼요' : '설치한 YouTube Music 앱에서 곡을 틀면 연결돼요'}</span></div>${has ? `<span class="end" style="color:var(--accent)">${I.check}</span>` : ''}</div>`}
+        <div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">YouTube Music</span><span class="cap">${has ? '연결됨 · 재생·멈춤·이전·다음만 돼요' : s.linux ? 'Firefox나 전용 창에서 곡을 틀면 연결돼요' : '설치한 YouTube Music 앱에서 곡을 틀면 연결돼요'}</span></div>${has ? `<span class="end" style="color:var(--accent)">${I.check}</span>` : ''}</div>
       </div>`, false);
   }
 

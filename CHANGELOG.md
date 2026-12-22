@@ -10,6 +10,10 @@
 - 단축키로 음량을 조절할 수 있습니다. `Ctrl+Alt+↑`, `Ctrl+Alt+↓`를 누를 때마다 5씩 바뀌고, 바뀐 음량이 플레이어에 잠깐 보입니다. 다른 프로그램이 그 키를 쓰고 있으면 `PgUp`·`PgDn`이나 `F8`·`F7`로 잡히며, 실제로 잡힌 키는 설정 화면에 나옵니다. Linux(Wayland)에서는 `--volup`, `--voldown` 명령을 시스템 단축키에 연결해 씁니다. Spotify 음량만 바뀌고 YouTube Music 음량은 바꿀 수 없습니다.
 - Spotify와 YouTube Music 가운데 방금 재생을 시작한 쪽을 보여 줍니다. 둘 다 켜져 있으면 곡 정보 옆의 표시를 눌러 바꿉니다. 이 앱에서 Spotify 곡을 틀면 YouTube Music은 멈춥니다.
 
+2026-12-23 · [yunho09](https://github.com/yunho09)
+
+- Linux에서도 YouTube Music을 조종할 수 있습니다. Firefox는 탭에서 틀어도 되고, Chrome 계열은 [README의 명령](README.md#linux)으로 띄운 YouTube Music 전용 창에서 틀면 됩니다. 평소 쓰는 Chrome의 탭과 거기에 설치한 앱은 다른 사이트와 구별할 수 없어 연결되지 않습니다. 실제 Chrome·Firefox에 흉내 낸 페이지를 띄워 확인했고, 실제 YouTube Music으로는 아직 확인하지 못했습니다.
+
 ## [0.3.4](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.4)
 
 2026-12-18 · [yunho09](https://github.com/yunho09) · [PR #8](https://github.com/vikira12/music-on-desk/pull/8), [PR #9](https://github.com/vikira12/music-on-desk/pull/9)

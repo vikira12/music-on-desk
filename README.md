@@ -1,6 +1,6 @@
 # music on desk
 
-바탕화면 위에 항상 떠 있는 작은 Spotify 플레이어입니다. 소리는 Spotify 앱이 내고, 이 앱은 리모컨 역할을 합니다. Windows에서는 YouTube Music도 조종할 수 있습니다.
+바탕화면 위에 항상 떠 있는 작은 Spotify 플레이어입니다. 소리는 Spotify 앱이 내고, 이 앱은 리모컨 역할을 합니다. YouTube Music도 조종할 수 있습니다.
 
 ![Windows](https://img.shields.io/badge/Windows-11-informational) ![Ubuntu](https://img.shields.io/badge/Ubuntu-시험_중-orange)
 
@@ -12,7 +12,7 @@
 - 멜론 곡 목록을 붙여넣어 Spotify 플레이리스트로 옮기기
 - 구독료 비교와 결제일 알림
 - 다른 앱을 쓰는 중에도 되는 단축키 (재생·멈춤, 이전·다음 곡, 음량, 접기·펼치기)
-- YouTube Music 리모컨 (Windows, [아래 설명](#youtube-music-windows))
+- YouTube Music 리모컨 ([아래 설명](#youtube-music))
 
 ## 화면
 
@@ -84,24 +84,47 @@ sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
 - **로그인 저장:** `gnome-keyring`으로 암호화합니다. 없으면 켤 때마다 로그인해야 합니다.
 - **화면:** 바깥 그림자가 없고, 누르면 다른 창처럼 포커스를 가져갑니다.
 
-## YouTube Music (Windows)
+## YouTube Music
 
-YouTube Music을 **앱으로 설치**해 두고 거기서 곡을 틀면, music on desk가 그 곡을 보여 주고 조종합니다. 따로 로그인하거나 설정할 것은 없습니다.
+YouTube Music에서 곡을 틀면 music on desk가 그 곡을 보여 주고 조종합니다. music on desk에 따로 로그인하거나 설정할 것은 없습니다. 연결되는 조건이 [Windows](#windows)와 [Linux](#linux)에서 다릅니다.
 
-> **시험 중:** 만든 사람이 YouTube Music 구독이 없어 실제 YouTube Music으로는 아직 확인하지 못했습니다. 흉내 낸 재생 상태로만 시험했습니다. 써 보고 되는지, 안 되는지 [이슈](https://github.com/vikira12/music-on-desk/issues)로 알려 주시면 고치겠습니다.
+> **시험 중:** 만든 사람이 YouTube Music 구독이 없어 실제 YouTube Music으로는 아직 확인하지 못했습니다. Windows는 흉내 낸 재생 상태로, Linux는 실제 Chrome·Firefox에 흉내 낸 페이지를 띄워 시험했습니다. 써 보고 되는지, 안 되는지 [이슈](https://github.com/vikira12/music-on-desk/issues)로 알려 주시면 고치겠습니다.
+
+### Windows
+
+YouTube Music을 **앱으로 설치**해 두고 거기서 곡을 틉니다.
 
 1. Chrome이나 Edge에서 `music.youtube.com`을 엽니다.
 2. Chrome은 주소창 오른쪽의 설치 아이콘(또는 ⋮ → 전송, 저장, 공유 → 페이지를 앱으로 설치), Edge는 ⋯ → 앱 → 이 사이트를 앱으로 설치를 누릅니다.
 3. 설치된 YouTube Music 창에서 곡을 틉니다.
 
+**브라우저 탭으로 들으면 연결되지 않습니다.** 탭은 브라우저 전체가 한 덩어리로 잡혀 YouTube Music인지 알 수 없기 때문입니다.
+
+### Linux
+
+| 듣는 곳 | 연결 |
+|---|---|
+| **Firefox** 탭 | 됩니다. `music.youtube.com`에서 곡을 틀면 됩니다. (사생활 보호 창은 안 됨) |
+| **Chrome 계열** 전용 창 | 아래 명령으로 띄우면 됩니다. |
+| Chrome 계열의 탭, 평소 프로필에 설치한 YouTube Music 앱 | **안 됩니다.** |
+
+Chrome은 브라우저 전체를 한 덩어리로 알려 주고 어느 사이트인지는 알려 주지 않습니다. 다른 사이트의 소리를 YouTube Music으로 잘못 보여 주지 않도록, 프로필을 따로 두고 YouTube Music만 띄운 창일 때만 연결합니다. 처음 한 번은 그 창에서 YouTube Music에 로그인해야 합니다.
+
+```bash
+google-chrome --user-data-dir="$HOME/.config/youtube-music" --app=https://music.youtube.com
+```
+
+그 창에서 연 링크처럼 같은 프로필로 다른 사이트를 재생하면 그것도 YouTube Music으로 보입니다.
+
+### 되는 것과 안 되는 것
+
 | 되는 것 | 안 되는 것 |
 |---|---|
 | 곡 제목·가수·커버 보기, 재생·멈춤, 이전·다음 곡, 재생 위치 옮기기, 재생 단축키 | 플레이리스트 보기, 검색, 좋아요, 셔플·반복, 음량 |
 
-- YouTube Music에는 다른 앱이 재생을 조종하는 공식 방법이 없습니다. 그래서 Windows가 미디어 키와 음량 창에 쓰는 재생 정보를 받아 씁니다. 안 되는 것들은 YouTube Music 창에서 하면 됩니다.
-- **브라우저 탭으로 들으면 연결되지 않습니다.** 탭은 브라우저 전체가 한 덩어리로 잡혀 YouTube Music인지 알 수 없기 때문입니다.
+- YouTube Music에는 다른 앱이 재생을 조종하는 공식 방법이 없습니다. 그래서 앱이나 브라우저가 운영체제에 알려 주는 재생 정보(Windows의 미디어 제어, Linux의 MPRIS)를 받아 씁니다. 안 되는 것들은 YouTube Music 창에서 하면 됩니다.
 - Spotify와 YouTube Music 가운데 **방금 재생을 시작한 쪽**을 보여 줍니다. 둘 다 켜져 있으면 곡 정보 옆의 표시를 눌러 바꿀 수 있습니다. 이 앱에서 Spotify 곡을 틀면 YouTube Music은 멈춥니다.
-- 처음 켤 때 Windows에 들어 있는 C# 컴파일러로 작은 도우미 프로그램(`app/player/smtc.cs`)을 한 번 만들어 씁니다. 메모리는 30MB쯤 씁니다.
+- Windows에서는 처음 켤 때 Windows에 들어 있는 C# 컴파일러로 작은 도우미 프로그램(`app/player/smtc.cs`)을 한 번 만들어 씁니다. 메모리는 30MB쯤 씁니다.
 - Spotify Client ID 없이 YouTube Music만 써도 됩니다. YouTube Music을 틀지 않는 동안에는 가짜 곡이 보입니다.
 
 ## 다른 기기, 다른 계정
@@ -132,7 +155,7 @@ WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(
 | `design/` | 화면 디자인 원본 |
 | `app/main.js` | 창, 트레이, 단축키, 알림 |
 | `app/desktop.js` | Windows·Linux별 아이콘과 자동 시작 |
-| `app/player/` | Spotify 연결(`spotify.js`), YouTube Music 리모컨(`ytmusic.js`, `smtc.js`, `smtc.cs`), 둘을 묶는 `hub.js`, 가짜 플레이어(`mock.js`) |
+| `app/player/` | Spotify 연결(`spotify.js`), YouTube Music 리모컨(`ytmusic.js`, Windows는 `smtc.js`·`smtc.cs`, Linux는 `ytmpris.js`), 둘을 묶는 `hub.js`, 가짜 플레이어(`mock.js`) |
 | `app/renderer/` | 화면 |
 
 ## 만든 사람
