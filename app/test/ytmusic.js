@@ -94,7 +94,7 @@ const sess = (x) => ({ app: 'Chrome._crx_cinhimbnkkghhklpknlkffjgod', status: 'P
     // 길이나 위치를 알려 주지 않는 경우
     br.emit('state', sess({ end: 0, at: -11644473600000, pos: 0, seek: false }));
     s = y.state();
-    assert.ok(s.track.durationMs === 0 && s.progressMs === 0 && !s.can.seek, '길이를 모르면 옮길 수 없다');
+    assert.ok(s.track.durationMs === 0 && s.progressMs < 100 && !s.can.seek, '길이를 모르면 옮길 수 없다: ' + s.progressMs); // 재생 중이라 받은 뒤로 흐른 시간(1ms쯤)이 더해질 수 있다
     // 앱이 꺼지면
     const n = seen.length; br.emit('state', null);
     assert.ok(!y.present && seen.length === n + 1 && y.state().track === null);
