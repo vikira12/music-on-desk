@@ -184,5 +184,6 @@ WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(
 ## 알아둘 점
 
 - Spotify, YouTube Music, 멜론과 관계없는 개인 프로젝트입니다. Spotify 로고와 이름은 Spotify AB의 상표이며 [디자인 가이드라인](https://developer.spotify.com/documentation/design)을 따릅니다.
+- 이 프로젝트의 코드는 [MIT 라이선스](LICENSE)를 따릅니다.
 - 글꼴 Pretendard는 SIL Open Font License 1.1을 따릅니다(`app/renderer/fonts/LICENSE.txt`).
 - 요금표는 2026-12-16에 조사한 값이며 자동으로 바뀌지 않습니다.

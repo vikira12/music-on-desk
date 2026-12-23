@@ -17,7 +17,8 @@ Name:           music-on-desk
 Version:        %{ver}
 Release:        1
 Summary:        항상 위에 떠 있는 Spotify·YouTube Music 미니 플레이어
-License:        LicenseRef-music-on-desk AND MIT AND BSD-3-Clause AND OFL-1.1
+# 앱과 Electron은 MIT, 안에 든 Chromium은 BSD, 글꼴 Pretendard는 OFL
+License:        MIT AND BSD-3-Clause AND OFL-1.1
 URL:            https://github.com/vikira12/music-on-desk
 ExclusiveArch:  x86_64
 # 재생 정보(MPRIS)는 gdbus로 주고받고, Spotify 로그인은 xdg-open으로 브라우저를 연다
