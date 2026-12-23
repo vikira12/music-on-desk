@@ -2,6 +2,14 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## [0.3.8](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.8)
+
+2026-12-23 · [vikira12](https://github.com/vikira12)
+
+- 프로젝트 코드를 [MIT 라이선스](LICENSE)로 공개합니다. Fedora용 rpm에 적히는 라이선스도 여기에 맞췄습니다.
+- Fedora용 `.rpm`이 처음부터 함께 나오는 첫 버전입니다. 0.3.7 rpm을 쓰고 있다면 새 rpm을 같은 `sudo dnf install` 명령으로 설치하면 되고, `/etc/music-on-desk/config.json`에 넣은 Client ID는 그대로 남습니다.
+- 앱 동작은 0.3.7과 같습니다.
+
 ## [0.3.7](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.7)
 
 2026-12-23 · [vikira12](https://github.com/vikira12)
