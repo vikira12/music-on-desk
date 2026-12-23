@@ -2,7 +2,7 @@
 
 바탕화면 위에 항상 떠 있는 작은 Spotify 플레이어입니다. 소리는 Spotify 앱이 내고, 이 앱은 리모컨 역할을 합니다. YouTube Music도 조종할 수 있습니다.
 
-![Windows](https://img.shields.io/badge/Windows-11-informational) ![Ubuntu](https://img.shields.io/badge/Ubuntu-시험_중-orange)
+![Windows](https://img.shields.io/badge/Windows-11-informational) ![Ubuntu](https://img.shields.io/badge/Ubuntu-시험_중-orange) ![Fedora](https://img.shields.io/badge/Fedora-시험_중-orange)
 
 ![문서 창 위에 떠 있는 초소형, 작은 바, 큰 카드](docs/hero.png)
 
@@ -36,6 +36,7 @@
 |---|---|---|
 | **Windows 11** | [`music-on-desk-…-windows-x64.zip`](https://github.com/vikira12/music-on-desk/releases/latest) | 사용 중 |
 | **Ubuntu** | [`music-on-desk-…-linux-x64.tar.gz`](https://github.com/vikira12/music-on-desk/releases/latest) | 시험 중 (Ubuntu 24 GNOME X11에서 써 봄) |
+| **Fedora** | [`music-on-desk-…-1.x86_64.rpm`](https://github.com/vikira12/music-on-desk/releases/latest) | 시험 중 (Fedora 44·45에 설치해 가상 화면에서 켜지는 것까지 확인) |
 
 Spotify **Premium** 계정과 Spotify 앱이 필요합니다.
 
@@ -43,7 +44,7 @@ Spotify **Premium** 계정과 Spotify 앱이 필요합니다.
 
 1. [Spotify 개발자 대시보드](https://developer.spotify.com/dashboard)에서 **Create app**을 누릅니다.
 2. Redirect URI에 `http://127.0.0.1:8888/callback`을 넣고, **Web API**를 체크한 뒤 저장합니다.
-3. 앱 설정에 나오는 **Client ID**를, 압축을 푼 폴더의 `config.json`에 넣습니다.
+3. 앱 설정에 나오는 **Client ID**를, 압축을 푼 폴더의 `config.json`에 넣습니다. Fedora용 rpm은 `/etc/music-on-desk/config.json`에 넣습니다.
 
 ```json
 {
@@ -73,9 +74,21 @@ sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
 ./start.sh --install    # 앱 목록 아이콘과 자동 시작 (한 번만)
 ```
 
+### 2-C. Fedora
+
+```bash
+sudo dnf install ./music-on-desk-*.x86_64.rpm
+sudo nano /etc/music-on-desk/config.json    # Client ID 넣기. 업데이트해도 그대로 남습니다
+music-on-desk                                # 실행. 앱 목록에도 music on desk가 생깁니다
+```
+
+보안 샌드박스 허용은 설치할 때 함께 되므로 따로 할 것이 없습니다. 자동 시작은 앱의 설정에서 켜고, 아래 단축키 명령은 `music-on-desk --toggle`처럼 씁니다. 새 버전은 같은 명령으로 새 rpm을 설치하면 되고, 지울 때는 `sudo dnf remove music-on-desk`입니다. 서명하지 않은 꾸러미라 dnf가 서명 확인을 건너뛰었다고 알려 줍니다.
+
+Fedora의 실제 바탕화면(GNOME Wayland)에서는 아직 써 보지 못했습니다. 써 보고 되는지, 안 되는지 [이슈](https://github.com/vikira12/music-on-desk/issues)로 알려 주시면 고치겠습니다.
+
 로그인 정보는 그 PC에만 암호화해 저장하며, Spotify 규칙에 따라 6개월마다 다시 로그인해야 합니다.
 
-### Ubuntu에서 다른 점
+### Ubuntu·Fedora에서 다른 점
 
 - **단축키:** Wayland에서는 다른 앱을 쓰는 중에 앱 단축키가 안 될 수 있습니다. 앱을 켜 둔 채 **설정 → 키보드 → 사용자 지정 단축키**에 아래 명령을 등록하세요. `--toggle` 대신 `--next`, `--prev`, `--fold`, `--volup`, `--voldown`도 됩니다.
   ```
@@ -146,7 +159,7 @@ npm start
 npm test         # 자동 점검 (가짜 데이터와 흉내 서버만 사용)
 ```
 
-`./release.sh`(Linux·WSL)는 운영체제별 배포 파일을 `dist/`에 만듭니다.
+`./release.sh`(Linux·WSL)는 운영체제별 배포 파일을 `dist/`에 만듭니다. Fedora용 rpm은 `rpmbuild`가 있을 때만 만듭니다(Ubuntu: `sudo apt install rpm`).
 
 WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(`./run.sh`, `./run.sh install`, `./run.sh test`).
 
@@ -157,6 +170,7 @@ WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(
 | `app/desktop.js` | Windows·Linux별 아이콘과 자동 시작 |
 | `app/player/` | Spotify 연결(`spotify.js`), YouTube Music 리모컨(`ytmusic.js`, Windows는 `smtc.js`·`smtc.cs`, Linux는 `ytmpris.js`), 둘을 묶는 `hub.js`, 가짜 플레이어(`mock.js`) |
 | `app/renderer/` | 화면 |
+| `release/` | 배포 파일에 넣는 안내문과 실행 스크립트, rpm 설계도(`music-on-desk.spec`) |
 
 ## 만든 사람
 

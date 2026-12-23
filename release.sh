@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Windows용 zip과 Linux용 tar.gz를 따로 만든다: ./release.sh  →  dist/
+# Windows용 zip, Linux용 tar.gz, Fedora용 rpm을 따로 만든다: ./release.sh  →  dist/
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 get() { python3 -c "import json,sys; d=json.load(open('app/package.json')); print(d['version'] if sys.argv[1]=='v' else d['devDependencies']['electron'])" "$1"; }
@@ -33,6 +33,11 @@ PY
     mv "$out/electron" "$out/music-on-desk"
     cp release/start.sh "$out/start.sh"; chmod 755 "$out/start.sh" "$out/music-on-desk"
     tar -C dist/work -czf "dist/$name.tar.gz" --owner=0 --group=0 "$name"
+    # rpm은 같은 폴더를 /opt/music-on-desk에 깔도록 싼다
+    if command -v rpmbuild >/dev/null; then
+      rpmbuild -bb --quiet release/music-on-desk.spec --define "_topdir $PWD/dist/work/rpm" --define "_dbpath $PWD/dist/work/rpm/db" --define "ver $ver" --define "app $PWD/$out" --define "txt $PWD/release/fedora.txt"
+      mv dist/work/rpm/RPMS/x86_64/music-on-desk-"$ver"-*.rpm dist/
+    else echo "rpmbuild가 없어 .rpm은 건너뜁니다 (sudo apt install rpm)" >&2; fi
   fi
 done
 (cd dist && sha256sum music-on-desk-"$ver"-* | tee SHA256SUMS.txt)

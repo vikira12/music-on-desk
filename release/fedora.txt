@@ -1,0 +1,23 @@
+music on desk - Fedora용(.rpm), 시험 중
+
+[설치] sudo dnf install ./music-on-desk-*.x86_64.rpm
+[삭제] sudo dnf remove music-on-desk
+[준비] Spotify Premium 계정과 Spotify 앱이 필요합니다.
+
+1. https://developer.spotify.com/dashboard 에서 Create app을 누릅니다.
+   - Redirect URI: http://127.0.0.1:8888/callback
+   - Web API 체크
+2. 앱 설정에 나오는 Client ID를 /etc/music-on-desk/config.json에 넣습니다.
+   sudo nano /etc/music-on-desk/config.json
+   { "spotifyClientId": "여기에 Client ID" }
+   Client secret은 넣지 마세요. 비워 두면 가짜 곡으로 화면만 볼 수 있습니다.
+   이 파일은 업데이트해도 그대로 남습니다.
+3. 앱 목록에서 music on desk를 누르거나 터미널에서 music-on-desk 를 실행하고 로그인을 누릅니다.
+
+[자동 시작] 앱의 설정에서 "PC를 켤 때 자동 시작"을 켭니다.
+[단축키] 앱을 켜 둔 채 설정 > 키보드 > 사용자 지정 단축키에 등록합니다.
+   music-on-desk --toggle   (--next, --prev, --fold, --volup, --voldown도 됩니다)
+[YouTube Music] Firefox는 music.youtube.com 탭에서 곡을 틀면 그 곡을 보여 주고
+   재생·멈춤·이전·다음을 조종합니다. Chrome은 아래처럼 띄운 전용 창에서만 됩니다.
+   google-chrome --user-data-dir="$HOME/.config/youtube-music" --app=https://music.youtube.com
+   (평소 쓰는 Chrome의 탭은 연결되지 않습니다. 자세한 내용은 README)

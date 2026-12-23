@@ -7,6 +7,7 @@
 2026-12-23 · [vikira12](https://github.com/vikira12)
 
 - 화면 오른쪽 끝에 둔 초소형을 펼칠 때 앨범 커버가 갑자기 왼쪽으로 튀던 것을 고쳤습니다. 커버가 늘어나는 틀과 함께 왼쪽 끝까지 이어서 움직이고, 접을 때도 같은 식으로 타일 자리로 돌아갑니다. 펼쳐진 뒤 창이 한 번 더 움직이던 것도 없앴습니다. 이 경우 바는 화면 오른쪽 끝에 여백 없이 붙습니다.
+- 배포 뒤에 Fedora용 `.rpm`을 추가했습니다. `sudo dnf install ./music-on-desk-….x86_64.rpm` 한 줄로 설치되고, 필요한 라이브러리는 dnf가 알아서 받습니다. 앱 목록 아이콘과 `music-on-desk` 명령이 생기고, 보안 샌드박스 허용도 설치할 때 함께 됩니다. Client ID는 `/etc/music-on-desk/config.json`에 넣으며 업데이트해도 남습니다. 앱 자체는 Linux용 tar.gz와 같습니다. Fedora 44·45에 설치해 가상 화면에서 켜지는 것, 업데이트, 삭제까지 확인했고, 실제 바탕화면(GNOME Wayland)에서는 아직 써 보지 못했습니다.
 
 ## [0.3.6](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.6)
 
