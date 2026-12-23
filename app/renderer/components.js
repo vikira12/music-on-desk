@@ -484,8 +484,10 @@
 
   /* 초소형 ↔ 작은 바: 빈 틀이 늘어나고 줄어드는 중간 장면 */
   function morphing(o, kind) {
-    const lk = look(o), tile = o.settings.shape === 'tile', side = o.flip ? 'right' : 'left';
-    const ghost = !tile ? `<span class="mini-disc" style="${side}:3px"></span>` : o.track && o.status === 'ready' ? cover(o.track.cover, '', '', `${side}:12px`) : '';
+    // 오른쪽 끝 타일: 틀은 타일 자리(오른쪽)에 붙은 채 왼쪽으로 늘어나고 줄어든다. 접을 때는 창 배치가 오기 전이어도 돌아갈 자리(home)가 있으면 오른쪽으로 접는다
+    const lk = look(o), tile = o.settings.shape === 'tile', side = o.flip || (kind === 'shrink' && o.settings.home) ? 'right' : 'left';
+    // 타일의 커버는 늘 틀의 왼쪽 끝에 둔다. 가로 바는 뒤집지 않아 커버가 왼쪽이므로, 오른쪽 끝에서는 커버가 틀과 함께 미끄러져 바에서의 자리로 간다(끝에서 튀지 않게)
+    const ghost = !tile ? `<span class="mini-disc" style="${side}:3px"></span>` : o.track && o.status === 'ready' ? cover(o.track.cover, '', '', 'left:12px') : '';
     return `<div class="gp mini-morph ${lk.cls} ${kind}-${o.settings.shape}" style="${lk.style};position:absolute;${side}:0">${ghost}</div>`;
   }
 

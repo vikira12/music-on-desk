@@ -2,6 +2,12 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전
+
+2026-12-23 · [vikira12](https://github.com/vikira12)
+
+- 화면 오른쪽 끝에 둔 초소형을 펼칠 때 앨범 커버가 갑자기 왼쪽으로 튀던 것을 고쳤습니다. 커버가 늘어나는 틀과 함께 왼쪽 끝까지 이어서 움직이고, 접을 때도 같은 식으로 타일 자리로 돌아갑니다. 펼쳐진 뒤 창이 한 번 더 움직이던 것도 없앴습니다. 이 경우 바는 화면 오른쪽 끝에 여백 없이 붙습니다.
+
 ## [0.3.6](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.6)
 
 2026-12-23 · [yunho09](https://github.com/yunho09) · [PR #10](https://github.com/vikira12/music-on-desk/pull/10)

@@ -484,6 +484,17 @@ async function main() {
     await click('[data-mini]', 800); const bar = ctx.place.anchor.x;
     await click('[data-act="cover"]', 700);
     ok('오른쪽 끝의 초소형은 펼쳤다 접어도 제자리', bar < home.x && ctx.place.anchor.x === home.x && ctx.place.anchor.y === home.y && (await has('[data-mini]')), JSON.stringify({ home, bar, now: ctx.place.anchor })); }
+  // 오른쪽 끝 타일을 펼치고 접는 동안 커버와 창이 튀지 않는지: 화면 좌표로 커버의 자리를 따라가 본다
+  { const watch = async (ms) => { const out = []; for (const t0 = Date.now(); Date.now() - t0 < ms;) { const b = win.getBounds();
+        const r = await js(`(() => { const c = document.querySelector('.mini-morph .cover, .bar .art .cover, [data-mini] .cover'), h = document.querySelector('.bar'); if (!c) return null; const q = c.getBoundingClientRect(); return { x: q.left, flip: !!h && h.classList.contains('flip') }; })()`);
+        if (r) out.push({ x: Math.round(b.x + r.x * win.webContents.getZoomFactor()), win: b.x, flip: r.flip }); await wait(8); } return out; };
+    const jumps = (a) => a.slice(1).map((p, i) => Math.abs(p.x - a[i].x)), tileX = (await watch(60)).at(-1).x, winX = win.getBounds().x;
+    await click('[data-mini]', 0); const g = await watch(900);
+    const barX = g.at(-1).x;
+    ok('오른쪽 끝에서 펼칠 때 커버가 왼쪽 끝까지 이어서 움직임(튀지 않음)', tileX - barX > 250 && Math.max(...jumps(g)) < 110 && g.filter((p) => p.x < tileX - 20 && p.x > barX + 20).length >= 3, JSON.stringify({ tileX, barX, max: Math.max(...jumps(g)), n: g.length }));
+    ok('펼치는 동안 바가 뒤집힌 모습으로 그려지지 않고 창도 움직이지 않음', g.every((p) => !p.flip && p.win === winX) && !(await has('.bar.flip')), JSON.stringify({ flip: g.filter((p) => p.flip).length, wins: [...new Set(g.map((p) => p.win))] }));
+    await click('[data-act="cover"]', 0); const k = await watch(700);
+    ok('접을 때도 커버가 타일 자리로 이어서 돌아감', Math.abs(k.at(-1).x - tileX) <= 1 && Math.max(...jumps(k)) < 150 && k.every((p) => p.win === winX) && k.filter((p) => p.x < tileX - 20 && p.x > barX + 20).length >= 2, JSON.stringify({ end: k.at(-1).x, tileX, max: Math.max(...jumps(k)), n: k.length, wins: [...new Set(k.map((p) => p.win))] })); }
   await click('[data-mini]', 800);
   ok('오른쪽 끝에서도 가로 바는 뒤집히지 않고 앨범 커버가 왼쪽', (await has('.bar')) && !(await has('.bar.flip'))); await shot('17-bar-flip');
   // 바 안의 요소끼리 겹치거나 밖으로 나가지 않는지, 스킨 × 방향 × 긴 곡명으로 확인

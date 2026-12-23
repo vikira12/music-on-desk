@@ -35,7 +35,8 @@
   /* ---------- 그리기 ---------- */
   const shiftKey = () => ui.view + '|' + P.track?.id;
   function model() {
-    return { ...P, ...ui, settings: S, layout: L, flip: L.flip, progress: progress(), shift: shifts.get(shiftKey()) || 0 };
+    // 가로 바는 뒤집지 않는다. 오른쪽 끝 타일에서 막 펼친 순간에는 창 배치(L)가 아직 뒤집힌 채라, 그대로 쓰면 커버가 오른쪽에 한 번 그려졌다 왼쪽으로 튄다
+    return { ...P, ...ui, settings: S, layout: L, flip: L.flip && ui.view !== 'bar', progress: progress(), shift: shifts.get(shiftKey()) || 0 };
   }
   // 버튼을 누르고 있는 동안에는 다시 그리지 않고 뗀 뒤에 그린다. 누른 버튼이 새로 그려지거나 다른 곡으로 바뀌면 클릭이 사라진다
   let hold = 0, owed = false;
