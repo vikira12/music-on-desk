@@ -1,6 +1,7 @@
 // 리눅스의 YouTube Music 연결(MPRIS)을 확인한다. 실제 브라우저 없이 흉내 낸 gdbus로 본다. 값은 Chrome 158과 Firefox 162가 실제로 준 꼴이다
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { parse } = require('../player/mpris');
 const { YtMpris, isYtmBrowser, isBrowser, isYtmUrl, toSession } = require('../player/ytmpris');
 const { YtMusicPlayer } = require('../player/ytmusic');
@@ -9,7 +10,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const P = 'org.mpris.MediaPlayer2.', FF = P + 'firefox.instance_1_23', CR = P + 'chromium.instance4242', APPWIN = '/opt/google/chrome/chrome --user-data-dir=/home/a/.config/youtube-music --app=https://music.youtube.com';
 const props = ({ title = '밤 산책', status = 'Playing', url, art = 'file:///tmp/cover1', pos = 7737952, track = '/org/chromium/MediaPlayer2/TrackList/Track7C07' } = {}) => `({'CanControl': <true>, 'CanGoNext': <true>, 'CanGoPrevious': <false>, 'CanSeek': <true>, 'Metadata': <{'mpris:artUrl': <'${art}'>, 'mpris:length': <int64 200000000>, 'mpris:trackid': <objectpath '${track}'>, 'xesam:album': <'앨범'>, 'xesam:artist': <['하늘정원']>, 'xesam:title': <'${title}'>${url ? `, 'xesam:url': <'${url}'>` : ''}}>, 'PlaybackStatus': <'${status}'>, 'Position': <int64 ${pos}>},)`;
 
-// 흉내 낸 세션 버스. on: 이름 → { props, cmd }
+// 흉내 낸 세션 버스. on: 이름 → { props, cmd, flatpak: Flatpak으로 설치한 앱이면 앱 id }
 function fake(on) {
   const bus = { on, watches: [], calls: [], art: [] };
   bus.deps = {
@@ -21,8 +22,15 @@ function fake(on) {
       if (method.endsWith('.GetAll')) { if (!on[dest]) throw new Error('이름의 주인이 없음'); return on[dest].props; }
       bus.calls.push([dest, method.split('.').pop(), ...args.slice(8)]); return '()';
     },
-    cmdline: async (pid) => Object.values(on)[pid - 1].cmd.replace(/ /g, '\0'),
-    art: async (url) => { bus.art.push(url); if (/none/.test(url)) throw new Error('없음'); return Buffer.from('ABC'); }
+    // Flatpak 앱은 중계 프로그램이 이름의 주인이다. 앱의 프로세스 번호는 거기에 100을 더한 것으로 둔다
+    read: async (file) => {
+      const n = Number(file.match(/(\d+)\D*$/)[1]), { cmd, flatpak } = Object.values(on)[n % 100 - 1];
+      if (file === `/proc/${n}/cmdline`) return (flatpak && n < 100 ? '/usr/bin/xdg-dbus-proxy --args=73' : cmd).replace(/ /g, '\0');
+      if (flatpak && file === `/proc/${n}/root/.flatpak-info`) return `[Application]\nname=${flatpak}\nruntime=runtime/org.freedesktop.Platform/x86_64/26.08\n\n[Instance]\ninstance-id=${n}\ninstance-path=/home/a/.var/app/${flatpak}\n`;
+      if (cmd && file.endsWith(`/.flatpak/${n}/bwrapinfo.json`)) return `{\n    "child-pid": ${n + 100},\n    "mnt-namespace": 4026532230\n}`;
+      throw new Error('없는 파일: ' + file);
+    },
+    art: async (url, root) => { bus.art.push(root + url); if (/none/.test(url)) throw new Error('없음'); return Buffer.from('ABC'); }
   };
   bus.of = (name) => bus.watches.filter((w) => !w.dead && w.name === name);
   bus.set = async (name, p) => { on[name].props = p; for (const w of bus.of(name)) w.onLine("/org/mpris/MediaPlayer2: org.freedesktop.DBus.Properties.PropertiesChanged ('org.mpris.MediaPlayer2.Player', {}, @as [])"); await wait(60); };
@@ -97,6 +105,27 @@ const open = async (on) => { const bus = fake(on), b = new YtMpris(bus.deps), go
     b.setAnyChrome(false); await wait(80);
     assert.ok(b.cur?.app === own && bus.of(own).length === 1 && !bus.of(CR).length, '꺼도 전용 창은 그대로 연결된다');
     b.stop(); assert.ok(bus.watches.every((w) => w.dead)); }
+
+  // ---- Flatpak으로 설치한 브라우저: 버스에는 중계 프로그램만 보여서 앱 id로 알아본다. 이름과 실행 명령은 실제 Flatpak Chrome 159가 준 꼴이다 ----
+  for (const id of ['com.google.Chrome', 'com.google.ChromeDev', 'org.chromium.Chromium', 'io.github.ungoogled_software.ungoogled_chromium', 'com.brave.Browser', 'com.microsoft.Edge', 'com.vivaldi.Vivaldi', 'com.opera.Opera', 'com.opera.opera-gx']) assert.ok(isBrowser('', id) && !isYtmBrowser('', id), id);
+  for (const id of ['com.discordapp.Discord', 'com.slack.Slack', 'com.visualstudio.code', 'com.spotify.Client', 'org.mozilla.firefox', 'com.google.EarthPro', '']) assert.ok(!isBrowser('', id), '브라우저가 아닌 앱: ' + id);
+  for (const id of ['app.ytmdesktop.ytmdesktop', 'com.github.th_ch.youtube_music']) assert.ok(isYtmBrowser('', id), 'YouTube Music 전용 앱: ' + id);
+  { const FP = P + 'chromium.instance2', DC = P + 'chromium.instance13', RUN = '/usr/bin/bwrap --args 71 -- ', bus = fake({ [FP]: { props: props(), cmd: RUN + 'chrome https://music.youtube.com/', flatpak: 'com.google.Chrome' }, [DC]: { props: props({ title: '통화' }), cmd: RUN + 'discord', flatpak: 'com.discordapp.Discord' } }), b = new YtMpris({ ...bus.deps, anyChrome: true });
+    b.start(); await wait(80);
+    assert.ok(b.cur?.app === FP && !bus.of(DC).length, '설정이 켜져 있으면 잡고, 브라우저가 아닌 앱은 그대로 둔다');
+    assert.deepEqual(bus.art, ['/proc/101/rootfile:///tmp/cover1'], '커버는 그 앱에게 보이는 폴더에서 읽는다');
+    b.send('pause'); await wait(30); assert.deepEqual(bus.calls, [[FP, 'Pause']]);
+    b.setAnyChrome(false); await wait(80); assert.ok(b.cur === null && !bus.of(FP).length, '끄면 놓는다');
+    // 전용 창은 꺼도 남는다. 명령에 적은 것은 샌드박스 프로세스에서 본다
+    await bus.owner(FP, null); await bus.owner(FP, { props: props({ title: '물결 소리' }), cmd: RUN + 'chrome --user-data-dir=/home/a/.var/app/com.google.Chrome/config/youtube-music --app=https://music.youtube.com', flatpak: 'com.google.Chrome' });
+    assert.ok(b.cur?.title === '물결 소리');
+    // 앱의 프로세스를 찾지 못해도 연결은 된다
+    b.setAnyChrome(true); await bus.owner(FP, null); await bus.owner(FP, { props: props(), flatpak: 'com.google.Chrome' });
+    assert.ok(b.cur?.app === FP && bus.art.at(-1) === 'file:///tmp/cover1'); b.stop(); }
+  { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ytmpris-')), b = new YtMpris();
+    fs.mkdirSync(path.join(root, 'tmp')); fs.writeFileSync(path.join(root, 'tmp', '커버 1'), 'ABC');
+    assert.equal(String(await b.readArt('file:///tmp/%EC%BB%A4%EB%B2%84%201', root)), 'ABC');
+    fs.rmSync(root, { recursive: true }); }
 
   // ---- 지켜보던 명령이 꺼지거나 gdbus가 없을 때 ----
   { const { bus, b, got } = await open({ [FF]: { props: props({ url: 'https://music.youtube.com/' }) } });

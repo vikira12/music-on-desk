@@ -121,15 +121,25 @@ YouTube Music을 **앱으로 설치**해 두고 거기서 곡을 틉니다.
 | **Chrome 계열**의 탭, 설치한 YouTube Music 앱(PWA) | 됩니다. 다른 사이트의 소리도 함께 잡힙니다. (아래) |
 | **Chrome 계열** 전용 창 | 아래 명령으로 띄우면 됩니다. YouTube Music만 잡힙니다. |
 
+Flatpak으로 설치한 브라우저도 똑같이 연결됩니다.
+
 Chrome 계열 브라우저(Chrome, Chromium, Brave, Edge, Vivaldi, Opera)는 브라우저 전체를 한 덩어리로 알려 주고 어느 사이트나 앱인지는 알려 주지 않습니다. 그래서 그 브라우저에서 나는 **다른 사이트의 소리도 YouTube Music으로 보이고**, 거기서 재생을 시작하면 화면이 그쪽으로 넘어갑니다.
 
-YouTube Music만 연결하고 싶으면 설정 맨 아래의 **Chrome 탭·앱도 연결**을 끄고, 아래처럼 프로필을 따로 둔 전용 창에서 들으세요. 처음 한 번은 그 창에서 YouTube Music에 로그인해야 합니다.
+YouTube Music만 연결하고 싶으면 설정 맨 아래의 **Chrome 탭·앱도 연결**을 끄고, 아래처럼 프로필을 따로 둔 전용 창에서 들으세요. 처음 한 번은 그 창에서 YouTube Music에 로그인해야 합니다. Opera는 이런 전용 창을 지원하지 않습니다.
 
 ```bash
 google-chrome --user-data-dir="$HOME/.config/youtube-music" --app=https://music.youtube.com
 ```
 
-그 창에서 연 링크처럼 같은 프로필로 다른 사이트를 재생하면 그것도 YouTube Music으로 보입니다.
+Flatpak으로 설치한 Chrome은 이 명령을 씁니다.
+
+```bash
+flatpak run --command=sh com.google.Chrome -c 'chrome --user-data-dir="$XDG_CONFIG_HOME/youtube-music" --app=https://music.youtube.com & wait'
+```
+
+다른 브라우저는 `com.google.Chrome`과 `chrome`을 그 브라우저의 앱 id와 명령으로 바꾸세요. Brave는 `com.brave.Browser`와 `brave`, Edge는 `com.microsoft.Edge`와 `edge`, Vivaldi는 `com.vivaldi.Vivaldi`와 `vivaldi`입니다. 명령 끝의 `& wait`을 빼면 평소 쓰는 창과 시스템에 알리는 이름이 같아져서, 둘 중 먼저 소리를 낸 쪽만 연결됩니다.
+
+전용 창에서 연 링크처럼 같은 프로필로 다른 사이트를 재생하면 그것도 YouTube Music으로 보입니다.
 
 ### 되는 것과 안 되는 것
 

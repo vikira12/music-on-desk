@@ -2,6 +2,14 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전
+
+2026-12-25 · [vikira12](https://github.com/vikira12)
+
+- Linux: Flatpak으로 설치한 Chrome 계열 브라우저(Chrome, Chromium, Brave, Edge, Vivaldi, Opera)도 연결됩니다. 탭과 거기에 설치한 YouTube Music 앱(PWA) 모두 되고 앨범 커버도 나옵니다. 지금까지는 곡을 틀어도 "재생 중인 곡 없음"으로 남아 있었습니다. Flatpak 앱은 중계 프로그램을 거쳐 재생 정보를 알리는데, 그 뒤의 브라우저를 알아보지 못했기 때문입니다.
+- 설정에서 **Chrome 탭·앱도 연결**을 끄고 쓰는 전용 창도 Flatpak 브라우저로 띄울 수 있습니다. 명령은 [README](README.md#linux)에 있습니다. Opera는 전용 창을 지원하지 않아 안 됩니다.
+- Fedora 45에서 실제 Flatpak 브라우저 여섯 가지와 Flatpak Firefox로 확인했습니다(주소만 `music.youtube.com`인 흉내 낸 페이지). PWA는 Flatpak Chrome으로 확인했습니다. rpm으로 설치한 Chrome과 Chromium도 전과 똑같이 연결됩니다.
+
 ## [0.3.10](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.10)
 
 2026-12-24 · [Heiji57](https://github.com/Heiji57) · [PR #11](https://github.com/vikira12/music-on-desk/pull/11)

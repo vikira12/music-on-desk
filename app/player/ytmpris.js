@@ -13,10 +13,12 @@ const WITH_URL = /^(firefox|plasma-browser-integration)(\.|$)/;
 // 프로필을 따로 두지 않으면 평소 쓰는 브라우저와 한 프로세스가 되어 다른 사이트의 소리가 섞이므로 다루지 않는다. cinhi…는 설치한 YouTube Music 앱의 id
 const ONLY_YTM = /\s--app(=https:\/\/music\.youtube\.com(?=[/\s]|$)|-id=cinhimbnkkaeohfgghhklpknlkffjgod(?=\s|$))/;
 const exe = (cmdline) => cmdline.split(' ')[0].split('/').pop();
-const isYtmBrowser = (cmdline) => (/\s--user-data-dir=/.test(cmdline) && ONLY_YTM.test(cmdline)) || APP.test(exe(cmdline));
+// app은 Flatpak으로 설치한 앱일 때의 앱 id
+const isYtmBrowser = (cmdline, app = '') => (/\s--user-data-dir=/.test(cmdline) && ONLY_YTM.test(cmdline)) || APP.test(exe(cmdline)) || APP.test(app);
 // 설정에서 'Chrome 탭·앱도 연결'을 켜면 평소 쓰는 Chrome 계열 브라우저도 통째로 YouTube Music으로 본다. 다른 사이트의 소리도 같이 잡힌다. Chromium으로 만든 다른 앱(Discord 등)은 빼려고 브라우저 이름만 본다
 const BROWSER = /^(google-chrome|chrome|chromium|brave|msedge|microsoft-edge|vivaldi|opera|thorium)/i;
-const isBrowser = (cmdline) => BROWSER.test(exe(cmdline));
+const BROWSER_ID = /^(com\.google\.Chrome|org\.chromium\.Chromium|com\.brave\.|com\.microsoft\.Edge|com\.vivaldi\.|com\.opera\.)|ungoogled.?chromium/i;
+const isBrowser = (cmdline, app = '') => BROWSER.test(exe(cmdline)) || BROWSER_ID.test(app);
 const isYtmUrl = (url) => { try { return new URL(url).hostname === 'music.youtube.com'; } catch { return false; } };
 const MAX_ART = 4 * 1024 * 1024;
 
@@ -31,10 +33,10 @@ function toSession(props, app, byUrl) {
   };
 }
 
-// 커버: 브라우저는 임시 파일로, 전용 앱은 웹 주소로 알려 준다
-async function readArt(url) {
+// 커버: 브라우저는 임시 파일로, 전용 앱은 웹 주소로 알려 준다. root는 Flatpak 앱에게 보이는 최상위 폴더
+async function readArt(url, root = '') {
   if (/^file:/.test(url)) {
-    const file = new URL(url), st = await fs.promises.stat(file);
+    const file = root + decodeURIComponent(new URL(url).pathname), st = await fs.promises.stat(file);
     return st.isFile() && st.size <= MAX_ART ? fs.promises.readFile(file) : null;
   }
   if (!/^https:/.test(url)) return null;
@@ -43,15 +45,15 @@ async function readArt(url) {
 }
 
 class YtMpris extends EventEmitter {
-  // deps: anyChrome(평소 쓰는 Chrome 계열도 연결), 시험용: run(args) → stdout, watch(args, onLine) → 자식 프로세스, cmdline(pid) → 실행 명령, art(url) → Buffer
+  // deps: anyChrome(평소 쓰는 Chrome 계열도 연결), 시험용: run(args) → stdout, watch(args, onLine) → 자식 프로세스, read(파일) → 글, art(url, root) → Buffer
   constructor(deps = {}) {
     super();
     this.anyChrome = !!deps.anyChrome;
     this.run = deps.run || gdbus;
     this.watch = deps.watch || watch;
-    this.cmdline = deps.cmdline || ((pid) => fs.promises.readFile(`/proc/${pid}/cmdline`, 'utf8'));
+    this.read = deps.read || ((file) => fs.promises.readFile(file, 'utf8'));
     this.readArt = deps.art || readArt;
-    this.players = new Map(); // 이름 → { byUrl, child }
+    this.players = new Map(); // 이름 → { byUrl, root, child }
     this.cur = null; this.artUrl = null; this.queue = Promise.resolve();
   }
   // 플레이어가 켜지고 꺼지는 것을 지켜본다. gdbus가 없으면 YouTube Music 없이 그대로 쓴다
@@ -83,13 +85,24 @@ class YtMpris extends EventEmitter {
   async scan() {
     try { for (const name of await this.ask('ListNames')) if (name.startsWith(PREFIX)) this.add(name); } catch (e) { console.error('YouTube Music 연결', e.message); }
   }
+  // 버스 이름의 주인 → { cmd: 실행 명령, app·root: Flatpak 앱이면 앱 id와 그 앱에게 보이는 최상위 폴더 }
+  async owner(name) {
+    const pid = await this.ask('GetConnectionUnixProcessID', `'${name}'`), cmd = async (n) => (await this.read(`/proc/${n}/cmdline`)).replace(/\0/g, ' ');
+    // Flatpak 앱은 중계 프로그램(xdg-dbus-proxy)을 거쳐 버스에 붙어서 pid가 그 앱이 아니다. 어느 앱인지는 중계 프로그램에게 보이는 /.flatpak-info에 적혀 있다
+    const info = await this.read(`/proc/${pid}/root/.flatpak-info`).catch(() => ''), app = info.match(/^name=(.+)$/m)?.[1] || '';
+    if (!app) return { cmd: await cmd(pid), app, root: '' };
+    try {
+      const box = JSON.parse(await this.read(`${process.env.XDG_RUNTIME_DIR}/.flatpak/${info.match(/^instance-id=(.+)$/m)[1]}/bwrapinfo.json`))['child-pid'];
+      return { cmd: await cmd(box), app, root: `/proc/${box}/root` };
+    } catch { return { cmd: '', app, root: '' }; } // 앱의 프로세스를 못 찾으면 커버 없이 쓴다
+  }
   async add(name) {
     if (this.stopped || this.players.has(name)) return;
-    const id = name.slice(PREFIX.length), p = { byUrl: WITH_URL.test(id), child: null };
+    const id = name.slice(PREFIX.length), p = { byUrl: WITH_URL.test(id), root: '', child: null };
     this.players.set(name, p);
     let ok = p.byUrl || APP.test(id);
     if (!ok && /\.instance\d+$/.test(id)) { // Chrome 계열
-      try { const cmd = (await this.cmdline(await this.ask('GetConnectionUnixProcessID', `'${name}'`))).replace(/\0/g, ' '); ok = isYtmBrowser(cmd) || (this.anyChrome && isBrowser(cmd)); } catch { /* 그새 꺼졌거나 볼 수 없는 프로세스 */ }
+      try { const { cmd, app, root } = await this.owner(name); p.root = root; ok = isYtmBrowser(cmd, app) || (this.anyChrome && isBrowser(cmd, app)); } catch { /* 그새 꺼졌거나 볼 수 없는 프로세스 */ }
     }
     if (!ok || this.players.get(name) !== p) return; // 다른 앱이거나, 알아보는 사이 꺼졌다
     p.child = this.watch(['monitor', '--session', '--dest', name, '--object-path', PATH], (line) => { if (/is owned by|PropertiesChanged|Seeked/.test(line)) this.changed(); });
@@ -133,7 +146,7 @@ class YtMpris extends EventEmitter {
   }
   async cover(s) {
     let buf = null;
-    try { buf = s.art ? await this.readArt(s.art) : null; } catch (e) { console.error('YouTube Music 커버', e.message); }
+    try { buf = s.art ? await this.readArt(s.art, this.players.get(s.app)?.root) : null; } catch (e) { console.error('YouTube Music 커버', e.message); }
     if (!this.stopped && this.artUrl === s.art) this.emit('thumb', { key: `${s.app}\n${s.title}\n${s.artist}`, b64: buf ? buf.toString('base64') : '' });
   }
   // cmd: play, pause, next, prev, seek(ms)
