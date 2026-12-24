@@ -2,6 +2,12 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전
+
+2026-12-24 · [vikira12](https://github.com/vikira12)
+
+- 앱 아이콘을 새로 그렸습니다. 앱 화면처럼 앨범 커버에서 레코드판이 나오는 모양이고, 작업 표시줄이 어둡든 밝든 잘 보이게 밝은 바탕을 깔았습니다. 바탕화면·시작 메뉴 바로가기, 트레이, 알림, Linux 앱 목록에 쓰입니다. 원본은 `app/assets/app.svg`입니다.
+
 ## [0.3.8](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.8)
 
 2026-12-23 · [vikira12](https://github.com/vikira12)
