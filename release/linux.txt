@@ -17,6 +17,7 @@ music on desk - Linux(Ubuntu)용, 시험 중
 [단축키] 앱을 켜 둔 채 설정 > 키보드 > 사용자 지정 단축키에 등록합니다.
    /이/폴더/위치/start.sh --toggle   (--next, --prev, --fold, --volup, --voldown도 됩니다)
 [YouTube Music] Firefox는 music.youtube.com 탭에서 곡을 틀면 그 곡을 보여 주고
-   재생·멈춤·이전·다음을 조종합니다. Chrome은 아래처럼 띄운 전용 창에서만 됩니다.
+   재생·멈춤·이전·다음을 조종합니다. Chrome은 아래처럼 띄운 전용 창에서 됩니다.
    google-chrome --user-data-dir="$HOME/.config/youtube-music" --app=https://music.youtube.com
-   (평소 쓰는 Chrome의 탭은 연결되지 않습니다. 자세한 내용은 README)
+   평소 쓰는 Chrome의 탭은 앱 설정 맨 아래의 "Chrome 탭도 연결"을 켜야 연결됩니다.
+   (켜면 Chrome에서 나는 다른 사이트 소리도 YouTube Music으로 보입니다. 자세한 내용은 README)

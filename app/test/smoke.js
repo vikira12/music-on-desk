@@ -226,6 +226,13 @@ async function main() {
   await click('[data-val="m"]', 400);
   await click('[data-slide="alpha"]'); ok('투명도', Math.abs(ctx.settings.alpha - 70) <= 2, String(ctx.settings.alpha));
   await click('[data-act="on-top"]'); ok('항상 위 끄기', !win.isAlwaysOnTop()); await click('[data-act="on-top"]');
+  if (LINUX) {
+    const on = []; ctx.ytm.bridge = { setAnyChrome: (v) => on.push(v), send() {}, stop() {} };
+    await click('[data-act="ytm-chrome"]', 300);
+    ok('Chrome 탭도 연결: 켜면 저장하고 연결 쪽에 알림', ctx.settings.ytmChrome === true && on.join() === 'true' && (await has('[data-act="ytm-chrome"].on')) && (await js(`document.querySelector('.panel').textContent`)).includes('Firefox나 Chrome에서 곡을 틀면 연결돼요'), on.join());
+    await click('[data-act="ytm-chrome"]', 300);
+    ok('Chrome 탭도 연결: 끄기', ctx.settings.ytmChrome === false && on.join() === 'true,false' && !(await has('[data-act="ytm-chrome"].on')));
+  } else ok('Chrome 탭도 연결은 Linux 설정에만 있음', !(await has('[data-act="ytm-chrome"]')));
   await click('[data-val="dark"]'); await click('[data-act="back"]', 400);
   await shot('13-card-alpha70');
 

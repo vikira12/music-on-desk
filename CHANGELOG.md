@@ -7,6 +7,8 @@
 2026-12-24 · [vikira12](https://github.com/vikira12)
 
 - 앱 아이콘을 새로 그렸습니다. 앱 화면처럼 앨범 커버에서 레코드판이 나오는 모양이고, 작업 표시줄이 어둡든 밝든 잘 보이게 밝은 바탕을 깔았습니다. 바탕화면·시작 메뉴 바로가기, 트레이, 알림, Linux 앱 목록에 쓰입니다. 원본은 `app/assets/app.svg`입니다.
+- Linux: 설정에 **Chrome 탭도 연결**을 추가했습니다. 켜면 평소 쓰는 Chrome 계열 브라우저(Chrome, Chromium, Brave, Edge, Vivaldi, Opera)의 탭과 거기에 설치한 YouTube Music 앱도 연결됩니다. Chrome은 어느 사이트를 재생하는지 알려 주지 않아서, 켜 두면 다른 사이트의 소리도 YouTube Music으로 보입니다. 그래서 기본은 꺼져 있습니다. Fedora에서 Chrome으로 YouTube Music을 틀었는데 연결되지 않는다는 제보로 만들었습니다.
+- Fedora 45에서 실제 Firefox 162와 Chromium 159로 연결을 확인했습니다(주소만 `music.youtube.com`인 흉내 낸 페이지). Firefox 탭과 Chromium 전용 창은 그대로 연결되고, Chromium의 평소 탭은 새 설정을 켰을 때만 연결됩니다.
 
 ## [0.3.8](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.8)
 

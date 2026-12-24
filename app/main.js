@@ -22,11 +22,11 @@ if (LINUX) app.commandLine.appendSwitch('ozone-platform', 'x11');
 if (!LINUX && path.basename(app.getPath('userData')) === NAME) app.setPath('userData', path.join(app.getPath('appData'), OLD_NAME));
 
 const SCALES = { s: 0.9, m: 1, l: 1.15 };
-const DEFAULTS = { skin: 'vinyl', mode: 'dark', shape: 'tile', size: 'm', alpha: 100, onTop: true, listOrder: [], trackSort: 'default', view: 'bar', anchor: null, flip: false, home: null, recentSearches: [], drafts: [], subs: [], notified: {} };
+const DEFAULTS = { skin: 'vinyl', mode: 'dark', shape: 'tile', size: 'm', alpha: 100, onTop: true, ytmChrome: false, listOrder: [], trackSort: 'default', view: 'bar', anchor: null, flip: false, home: null, recentSearches: [], drafts: [], subs: [], notified: {} };
 const VALID = {
   skin: (v) => ['vinyl', 'glass', 'mono'].includes(v), mode: (v) => ['system', 'light', 'dark'].includes(v),
   shape: (v) => ['tile', 'lp'].includes(v), size: (v) => v in SCALES, alpha: (v) => v >= 40 && v <= 100,
-  onTop: (v) => typeof v === 'boolean',
+  onTop: (v) => typeof v === 'boolean', ytmChrome: (v) => typeof v === 'boolean',
   trackSort: (v) => ['default', 'recent', 'title', 'artist', 'length'].includes(v),
   listOrder: (v) => Array.isArray(v) && v.length <= 1000 && v.every((x) => typeof x === 'string' && x.length <= 64), view: (v) => ['mini', 'bar'].includes(v),
   recentSearches: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
@@ -71,7 +71,7 @@ function ytmImage(buf) {
 }
 // Spotify와 YouTube Music을 한 플레이어로 묶는다. YouTube Music은 앱이나 브라우저가 운영체제(Windows는 SMTC, 리눅스는 MPRIS)에 알려 주는 재생 상태로 조종한다
 function createPlayer() {
-  const bridge = process.env.GYEOTNUN_DEMO ? null : process.platform === 'win32' ? new Smtc({ dir: app.getPath('userData') }) : LINUX ? new YtMpris() : null;
+  const bridge = process.env.GYEOTNUN_DEMO ? null : process.platform === 'win32' ? new Smtc({ dir: app.getPath('userData') }) : LINUX ? new YtMpris({ anyChrome: settings.ytmChrome === true }) : null;
   return new Hub(createSpotify(), new YtMusicPlayer({ bridge, image: ytmImage }), [...MockPlayer.COMMANDS, 'source']);
 }
 function createSpotify() {
@@ -271,6 +271,7 @@ function registerIpc() {
       if (a === 'view' && b === 'bar' && settings.flip) relayout(); // 뒤집힌 타일에서 바로 펼쳐도 앨범 커버가 왼쪽에 오게
       if (a === 'size') { win.webContents.setZoomFactor(scale()); relayout(); }
       if (a === 'onTop') applyOnTop();
+      if (a === 'ytmChrome') player.ytm.bridge?.setAnyChrome?.(b);
       if (a === 'subs') checkSubs(); else send('settings', uiSettings());
     }
   });

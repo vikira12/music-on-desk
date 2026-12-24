@@ -119,7 +119,7 @@ YouTube Music을 **앱으로 설치**해 두고 거기서 곡을 틉니다.
 |---|---|
 | **Firefox** 탭 | 됩니다. `music.youtube.com`에서 곡을 틀면 됩니다. (사생활 보호 창은 안 됨) |
 | **Chrome 계열** 전용 창 | 아래 명령으로 띄우면 됩니다. |
-| Chrome 계열의 탭, 평소 프로필에 설치한 YouTube Music 앱 | **안 됩니다.** |
+| Chrome 계열의 탭, 평소 프로필에 설치한 YouTube Music 앱 | 기본으로는 **안 됩니다.** 설정에서 켜면 됩니다. (아래) |
 
 Chrome은 브라우저 전체를 한 덩어리로 알려 주고 어느 사이트인지는 알려 주지 않습니다. 다른 사이트의 소리를 YouTube Music으로 잘못 보여 주지 않도록, 프로필을 따로 두고 YouTube Music만 띄운 창일 때만 연결합니다. 처음 한 번은 그 창에서 YouTube Music에 로그인해야 합니다.
 
@@ -128,6 +128,8 @@ google-chrome --user-data-dir="$HOME/.config/youtube-music" --app=https://music.
 ```
 
 그 창에서 연 링크처럼 같은 프로필로 다른 사이트를 재생하면 그것도 YouTube Music으로 보입니다.
+
+전용 창을 따로 띄우기 번거로우면 설정 맨 아래의 **Chrome 탭도 연결**을 켭니다. 평소 쓰는 Chrome 계열 브라우저(Chrome, Chromium, Brave, Edge, Vivaldi, Opera)의 탭과 거기에 설치한 YouTube Music 앱이 연결됩니다. 대신 그 브라우저에서 나는 **다른 사이트의 소리도 YouTube Music으로 보이고**, 거기서 재생을 시작하면 화면이 그쪽으로 넘어갑니다. 그래서 기본은 꺼 두었습니다.
 
 ### 되는 것과 안 되는 것
 

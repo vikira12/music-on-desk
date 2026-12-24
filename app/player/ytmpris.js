@@ -12,7 +12,11 @@ const WITH_URL = /^(firefox|plasma-browser-integration)(\.|$)/;
 // Chrome 계열은 브라우저 전체가 한 이름으로 잡히고 주소를 알려 주지 않는다. 따로 둔 프로필로 YouTube Music만 띄운 브라우저인지를 실행 명령으로 알아본다.
 // 프로필을 따로 두지 않으면 평소 쓰는 브라우저와 한 프로세스가 되어 다른 사이트의 소리가 섞이므로 다루지 않는다. cinhi…는 설치한 YouTube Music 앱의 id
 const ONLY_YTM = /\s--app(=https:\/\/music\.youtube\.com(?=[/\s]|$)|-id=cinhimbnkkaeohfgghhklpknlkffjgod(?=\s|$))/;
-const isYtmBrowser = (cmdline) => (/\s--user-data-dir=/.test(cmdline) && ONLY_YTM.test(cmdline)) || APP.test(cmdline.split(' ')[0].split('/').pop());
+const exe = (cmdline) => cmdline.split(' ')[0].split('/').pop();
+const isYtmBrowser = (cmdline) => (/\s--user-data-dir=/.test(cmdline) && ONLY_YTM.test(cmdline)) || APP.test(exe(cmdline));
+// 설정에서 'Chrome 탭도 연결'을 켜면 평소 쓰는 Chrome 계열 브라우저도 통째로 YouTube Music으로 본다. 다른 사이트의 소리도 같이 잡힌다. Chromium으로 만든 다른 앱(Discord 등)은 빼려고 브라우저 이름만 본다
+const BROWSER = /^(google-chrome|chrome|chromium|brave|msedge|microsoft-edge|vivaldi|opera|thorium)/i;
+const isBrowser = (cmdline) => BROWSER.test(exe(cmdline));
 const isYtmUrl = (url) => { try { return new URL(url).hostname === 'music.youtube.com'; } catch { return false; } };
 const MAX_ART = 4 * 1024 * 1024;
 
@@ -39,9 +43,10 @@ async function readArt(url) {
 }
 
 class YtMpris extends EventEmitter {
-  // deps(시험용): run(args) → stdout, watch(args, onLine) → 자식 프로세스, cmdline(pid) → 실행 명령, art(url) → Buffer
+  // deps: anyChrome(평소 쓰는 Chrome 계열도 연결), 시험용: run(args) → stdout, watch(args, onLine) → 자식 프로세스, cmdline(pid) → 실행 명령, art(url) → Buffer
   constructor(deps = {}) {
     super();
+    this.anyChrome = !!deps.anyChrome;
     this.run = deps.run || gdbus;
     this.watch = deps.watch || watch;
     this.cmdline = deps.cmdline || ((pid) => fs.promises.readFile(`/proc/${pid}/cmdline`, 'utf8'));
@@ -84,12 +89,18 @@ class YtMpris extends EventEmitter {
     this.players.set(name, p);
     let ok = p.byUrl || APP.test(id);
     if (!ok && /\.instance\d+$/.test(id)) { // Chrome 계열
-      try { ok = isYtmBrowser((await this.cmdline(await this.ask('GetConnectionUnixProcessID', `'${name}'`))).replace(/\0/g, ' ')); } catch { /* 그새 꺼졌거나 볼 수 없는 프로세스 */ }
+      try { const cmd = (await this.cmdline(await this.ask('GetConnectionUnixProcessID', `'${name}'`))).replace(/\0/g, ' '); ok = isYtmBrowser(cmd) || (this.anyChrome && isBrowser(cmd)); } catch { /* 그새 꺼졌거나 볼 수 없는 프로세스 */ }
     }
     if (!ok || this.players.get(name) !== p) return; // 다른 앱이거나, 알아보는 사이 꺼졌다
     p.child = this.watch(['monitor', '--session', '--dest', name, '--object-path', PATH], (line) => { if (/is owned by|PropertiesChanged|Seeked/.test(line)) this.changed(); });
     const lost = () => { if (this.players.get(name) === p) this.child?.kill(); }; // 지켜보던 명령이 꺼지면 처음부터 다시 시작한다
     p.child.on('error', lost); p.child.on('exit', lost);
+  }
+  // 설정이 바뀌면 켜져 있는 Chrome 계열을 다시 알아본다
+  setAnyChrome(on) {
+    if (this.anyChrome === !!on) return;
+    this.anyChrome = !!on;
+    for (const name of [...this.players.keys()]) if (/\.instance\d+$/.test(name)) { this.remove(name); this.add(name); }
   }
   remove(name) {
     const p = this.players.get(name);
@@ -143,4 +154,4 @@ class YtMpris extends EventEmitter {
     await this.run(['call', '--session', '--dest', s.app, '--object-path', PATH, '--method', `${PLAYER}.${{ play: 'Play', pause: 'Pause', next: 'Next', prev: 'Previous', seek: 'SetPosition' }[cmd]}`, ...args]);
   }
 }
-module.exports = { YtMpris, isYtmBrowser, isYtmUrl, toSession };
+module.exports = { YtMpris, isYtmBrowser, isBrowser, isYtmUrl, toSession };

@@ -594,6 +594,7 @@
     'sub-save': saveForm,
     'sub-del': () => { const old = S.subs; saveSubs(old.filter((s) => s.id !== ui.form.id)); go('subs'); flash('구독을 삭제했어요', () => { saveSubs(old); render(); }); },
     'on-top': () => api.ui('set', 'onTop', !S.onTop),
+    'ytm-chrome': () => api.ui('set', 'ytmChrome', !S.ytmChrome),
     login: () => run('login'),
     logout: () => run('logout'),
     action: () => run({ login: 'login', nodevice: 'openApp' }[P.status] || 'retry'),

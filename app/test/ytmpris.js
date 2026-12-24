@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { parse } = require('../player/mpris');
-const { YtMpris, isYtmBrowser, isYtmUrl, toSession } = require('../player/ytmpris');
+const { YtMpris, isYtmBrowser, isBrowser, isYtmUrl, toSession } = require('../player/ytmpris');
 const { YtMusicPlayer } = require('../player/ytmusic');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -79,6 +79,24 @@ const open = async (on) => { const bus = fake(on), b = new YtMpris(bus.deps), go
     await bus.owner(FF, null); assert.equal(b.cur.app, own);
     await bus.owner(own, null); assert.ok(b.cur === null && got.at(-1) === null, '창을 닫으면 없는 것으로 알린다');
     b.stop(); }
+
+  // ---- 설정에서 'Chrome 탭도 연결'을 켰을 때: 평소 쓰는 Chrome 계열 브라우저도 ----
+  for (const c of ['/opt/google/chrome/chrome --ozone-platform=wayland', '/usr/lib64/chromium-browser/chromium-browser --enable-features=X', '/app/extra/chrome', '/opt/brave.com/brave/brave', '/opt/microsoft/msedge/msedge', '/opt/vivaldi/vivaldi-bin', '/usr/bin/google-chrome-stable']) assert.ok(isBrowser(c), c);
+  for (const c of ['/usr/share/discord/Discord', '/opt/music-on-desk/music-on-desk --ozone-platform=x11', '/usr/lib/slack/slack', '/usr/share/code/code', '']) assert.ok(!isBrowser(c), '브라우저가 아닌 앱: ' + c);
+  { const DC = P + 'chromium.instance7000', bus = fake({ [CR]: { props: props(), cmd: '/opt/google/chrome/chrome --ozone-platform=wayland' }, [DC]: { props: props({ title: '통화' }), cmd: '/usr/share/discord/Discord' } }), b = new YtMpris({ ...bus.deps, anyChrome: true }), got = [];
+    b.on('state', (s) => got.push(s)); b.start(); await wait(80);
+    assert.ok(got.at(-1)?.app === CR && got.at(-1).title === '밤 산책' && !bus.of(DC).length, '켜 두면 평소 쓰는 Chrome의 탭도 잡고, 브라우저가 아닌 앱은 그대로 둔다');
+    b.send('pause'); await wait(30); assert.deepEqual(bus.calls, [[CR, 'Pause']]);
+    b.setAnyChrome(false); await wait(80);
+    assert.ok(got.at(-1) === null && b.cur === null && !bus.of(CR).length, '끄면 바로 놓는다');
+    b.setAnyChrome(true); await wait(80);
+    assert.ok(b.cur?.app === CR && bus.of(CR).length === 1 && !bus.of(DC).length, '켜면 이미 재생 중이던 탭을 바로 잡는다');
+    // 전용 창은 설정과 상관없이 남는다
+    const own = P + 'chromium.instance5000';
+    await bus.owner(own, { props: props({ title: '물결 소리' }), cmd: APPWIN });
+    b.setAnyChrome(false); await wait(80);
+    assert.ok(b.cur?.app === own && bus.of(own).length === 1 && !bus.of(CR).length, '꺼도 전용 창은 그대로 연결된다');
+    b.stop(); assert.ok(bus.watches.every((w) => w.dead)); }
 
   // ---- 지켜보던 명령이 꺼지거나 gdbus가 없을 때 ----
   { const { bus, b, got } = await open({ [FF]: { props: props({ url: 'https://music.youtube.com/' }) } });
