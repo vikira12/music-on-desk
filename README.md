@@ -173,7 +173,7 @@ npm test         # 자동 점검 (가짜 데이터와 흉내 서버만 사용)
 
 `./release.sh`(Linux·WSL)는 운영체제별 배포 파일을 `dist/`에 만듭니다. Fedora용 rpm은 `rpmbuild`가 있을 때만 만듭니다(Ubuntu: `sudo apt install rpm`).
 
-WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(`./run.sh`, `./run.sh install`, `./run.sh test`).
+Windows의 Git Bash나 WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(`./run.sh`, `./run.sh install`, `./run.sh test`).
 
 | 위치 | 내용 |
 |---|---|
