@@ -2,6 +2,16 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전
+
+2026-12-24 · [Heiji57](https://github.com/Heiji57) · [PR #11](https://github.com/vikira12/music-on-desk/pull/11)
+
+- Linux: 평소 쓰는 Chrome 계열 브라우저의 탭과 설치한 YouTube Music 앱(PWA)을 처음부터 연결합니다. 0.3.9에서는 설정을 켜야 했습니다. 설정 이름은 **Chrome 탭·앱도 연결**로 바뀌었고 기본이 켜짐입니다. 그 브라우저에서 나는 다른 사이트의 소리도 YouTube Music으로 보이므로, 싫으면 끄고 전용 창을 쓰면 됩니다. 0.3.9에서 저장된 값은 이어받지 않고 켜진 채로 시작합니다.
+- Spotify Client ID를 넣지 않았을 때 가짜 곡과 가짜 계정을 보여 주지 않습니다. "YouTube Music에서 곡을 틀어 주세요"라는 안내가 보이고, 설정의 계정 칸에는 "Spotify 연결 안 함"이라고 나옵니다. YouTube Music만 쓰는데 Spotify에 고정된 것처럼 보이던 문제를 고친 것입니다. 가짜 곡 화면은 `GYEOTNUN_DEMO=1`로 켰을 때만 나옵니다.
+- YouTube Music을 듣는 중에는 큰 카드에 Spotify 플레이리스트·검색 버튼을 두지 않습니다. 곡 정보 옆의 표시를 눌러 Spotify로 바꾸면 다시 보입니다.
+- 설정의 투명도 바가 숫자와 같은 자리에 옵니다(50%면 가운데). 40%보다 낮출 수 없는 것은 그대로입니다.
+- Client ID가 없는 화면을 확인하는 화면 테스트(`app/test/nospotify.js`)를 추가했습니다.
+
 ## [0.3.9](https://github.com/vikira12/music-on-desk/releases/tag/v0.3.9)
 
 2026-12-24 · [vikira12](https://github.com/vikira12)
