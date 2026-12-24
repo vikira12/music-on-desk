@@ -224,15 +224,19 @@ async function main() {
   await click('[data-val="l"]', 400);
   ok('크기 크게', Math.abs(win.webContents.getZoomFactor() - 1.15) < 0.01 && Math.abs(win.getBounds().width - layout.WIN.width * 1.15) < 3);
   await click('[data-val="m"]', 400);
-  await click('[data-slide="alpha"]'); ok('투명도', Math.abs(ctx.settings.alpha - 70) <= 2, String(ctx.settings.alpha));
+  { const at100 = async (x) => { const r = await js(`(() => { const r = document.querySelector('[data-slide="alpha"]').getBoundingClientRect(); return { x: r.x, w: r.width, y: r.y + r.height / 2 }; })()`), q = { x: Math.round(r.x + r.w * x), y: Math.round(r.y) }; for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, button: 'left', clickCount: 1, ...q }); await wait(200); return js(`document.querySelector('[data-slide="alpha"] [data-fill]').style.width`); };
+    let w = await at100(0.5); ok('투명도: 바의 가운데가 50%', Math.abs(ctx.settings.alpha - 50) <= 2 && w === ctx.settings.alpha + '%', `${ctx.settings.alpha} ${w}`);
+    w = await at100(0.1); ok('투명도: 40%보다 낮아지지 않고 바도 거기서 멈춤', ctx.settings.alpha === 40 && w === '40%', `${ctx.settings.alpha} ${w}`);
+    w = await at100(0.7); ok('투명도: 70%', Math.abs(ctx.settings.alpha - 70) <= 2 && w === ctx.settings.alpha + '%', `${ctx.settings.alpha} ${w}`); }
   await click('[data-act="on-top"]'); ok('항상 위 끄기', !win.isAlwaysOnTop()); await click('[data-act="on-top"]');
   if (LINUX) {
     const on = []; ctx.ytm.bridge = { setAnyChrome: (v) => on.push(v), send() {}, stop() {} };
-    await click('[data-act="ytm-chrome"]', 300);
-    ok('Chrome 탭도 연결: 켜면 저장하고 연결 쪽에 알림', ctx.settings.ytmChrome === true && on.join() === 'true' && (await has('[data-act="ytm-chrome"].on')) && (await js(`document.querySelector('.panel').textContent`)).includes('Firefox나 Chrome에서 곡을 틀면 연결돼요'), on.join());
-    await click('[data-act="ytm-chrome"]', 300);
-    ok('Chrome 탭도 연결: 끄기', ctx.settings.ytmChrome === false && on.join() === 'true,false' && !(await has('[data-act="ytm-chrome"].on')));
-  } else ok('Chrome 탭도 연결은 Linux 설정에만 있음', !(await has('[data-act="ytm-chrome"]')));
+    ok('Chrome 탭·앱도 연결: 처음부터 켜져 있음', ctx.settings.chromeTabs === true && (await has('[data-act="chrome-tabs"].on')) && (await js(`document.querySelector('.panel').textContent`)).includes('Firefox나 Chrome에서 곡을 틀면 연결돼요'));
+    await click('[data-act="chrome-tabs"]', 300);
+    ok('Chrome 탭·앱도 연결: 끄면 저장하고 연결 쪽에 알림', ctx.settings.chromeTabs === false && on.join() === 'false' && !(await has('[data-act="chrome-tabs"].on')), on.join());
+    await click('[data-act="chrome-tabs"]', 300);
+    ok('Chrome 탭·앱도 연결: 켜기', ctx.settings.chromeTabs === true && on.join() === 'false,true' && (await has('[data-act="chrome-tabs"].on')));
+  } else ok('Chrome 탭·앱도 연결은 Linux 설정에만 있음', !(await has('[data-act="chrome-tabs"]')));
   await click('[data-val="dark"]'); await click('[data-act="back"]', 400);
   await shot('13-card-alpha70');
 
@@ -564,7 +568,7 @@ async function main() {
     await away();
     await click('[data-act="expand"]', 600);
     ok('큰 카드: YouTube Music 표시, 좋아요·셔플·반복·음량 없음', (await has('.card .yt-logo')) && !(await has('.card .sp-logo')) && !(await has('.card [data-act="like"]')) && !(await has('.card [data-act="shuffle"]')) && !(await has('.card [data-act="repeat"]')) && !(await has('.card .vol')) && (await text('.card .times span:last-child')) === '3:00');
-    ok('큰 카드에서 Spotify 플레이리스트·검색으로 갈 수 있음', (await has('.card .foot [data-to="lists"]')) && (await has('.card .foot [data-to="search"]')) && !(await has('.card [data-act="open-spotify"]')));
+    ok('YouTube Music을 듣는 중에는 Spotify 플레이리스트·검색 버튼을 두지 않음', !(await has('.card [data-to="lists"]')) && !(await has('.card [data-to="search"]')) && !(await has('.card [data-act="open-spotify"]')));
     await shot('19-ytm-card');
     { const q = await at('.card [data-slide="seek"]'); win.webContents.sendInputEvent({ type: 'mouseMove', ...q }); win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...q }); win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...q }); await wait(200);
       ok('진행 바를 누르면 YouTube Music의 재생 위치를 옮김', /^seek \d+$/.test(sent.at(-1)) && Math.abs(Number(sent.at(-1).split(' ')[1]) - 90000) < 5000, sent.at(-1)); }
@@ -573,7 +577,7 @@ async function main() {
     y.feed(ys()); await wait(300);
     // 둘 다 켜져 있으면 표시를 눌러 조종할 곳을 바꾼다
     await click('.card .head .src-switch', 400);
-    ok('표시를 누르면 Spotify로 바뀜', (await has('.card .sp-logo')) && (await text('.card .title-text')) === spTitle && (await has('.card [data-act="like"]')) && ctx.hub.state().source === 'spotify', await text('.card .title-text'));
+    ok('표시를 누르면 Spotify로 바뀌고 플레이리스트 버튼도 돌아옴', (await has('.card .sp-logo')) && (await has('.card [data-to="lists"]')) && (await text('.card .title-text')) === spTitle && (await has('.card [data-act="like"]')) && ctx.hub.state().source === 'spotify', await text('.card .title-text'));
     await click('.card .head .src-switch', 400);
     ok('다시 누르면 YouTube Music으로', (await has('.card .yt-logo')) && (await text('.card .title-text')) === '유튜브에서 듣는 곡');
     // 설정의 계정 칸은 YouTube Music을 듣는 중에도 Spotify 연결 상태를 보여 준다

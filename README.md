@@ -52,7 +52,7 @@ Spotify **Premium** 계정과 Spotify 앱이 필요합니다.
 }
 ```
 
-Client secret은 쓰지 않습니다. 어디에도 넣지 마세요. Client ID가 비어 있으면 가짜 곡으로 화면만 볼 수 있습니다.
+Client secret은 쓰지 않습니다. 어디에도 넣지 마세요. Client ID가 비어 있으면 Spotify 없이 YouTube Music 리모컨으로만 쓸 수 있습니다.
 
 ### 2-A. Windows
 
@@ -118,18 +118,18 @@ YouTube Music을 **앱으로 설치**해 두고 거기서 곡을 틉니다.
 | 듣는 곳 | 연결 |
 |---|---|
 | **Firefox** 탭 | 됩니다. `music.youtube.com`에서 곡을 틀면 됩니다. (사생활 보호 창은 안 됨) |
-| **Chrome 계열** 전용 창 | 아래 명령으로 띄우면 됩니다. |
-| Chrome 계열의 탭, 평소 프로필에 설치한 YouTube Music 앱 | 기본으로는 **안 됩니다.** 설정에서 켜면 됩니다. (아래) |
+| **Chrome 계열**의 탭, 설치한 YouTube Music 앱(PWA) | 됩니다. 다른 사이트의 소리도 함께 잡힙니다. (아래) |
+| **Chrome 계열** 전용 창 | 아래 명령으로 띄우면 됩니다. YouTube Music만 잡힙니다. |
 
-Chrome은 브라우저 전체를 한 덩어리로 알려 주고 어느 사이트인지는 알려 주지 않습니다. 다른 사이트의 소리를 YouTube Music으로 잘못 보여 주지 않도록, 프로필을 따로 두고 YouTube Music만 띄운 창일 때만 연결합니다. 처음 한 번은 그 창에서 YouTube Music에 로그인해야 합니다.
+Chrome 계열 브라우저(Chrome, Chromium, Brave, Edge, Vivaldi, Opera)는 브라우저 전체를 한 덩어리로 알려 주고 어느 사이트나 앱인지는 알려 주지 않습니다. 그래서 그 브라우저에서 나는 **다른 사이트의 소리도 YouTube Music으로 보이고**, 거기서 재생을 시작하면 화면이 그쪽으로 넘어갑니다.
+
+YouTube Music만 연결하고 싶으면 설정 맨 아래의 **Chrome 탭·앱도 연결**을 끄고, 아래처럼 프로필을 따로 둔 전용 창에서 들으세요. 처음 한 번은 그 창에서 YouTube Music에 로그인해야 합니다.
 
 ```bash
 google-chrome --user-data-dir="$HOME/.config/youtube-music" --app=https://music.youtube.com
 ```
 
 그 창에서 연 링크처럼 같은 프로필로 다른 사이트를 재생하면 그것도 YouTube Music으로 보입니다.
-
-전용 창을 따로 띄우기 번거로우면 설정 맨 아래의 **Chrome 탭도 연결**을 켭니다. 평소 쓰는 Chrome 계열 브라우저(Chrome, Chromium, Brave, Edge, Vivaldi, Opera)의 탭과 거기에 설치한 YouTube Music 앱이 연결됩니다. 대신 그 브라우저에서 나는 **다른 사이트의 소리도 YouTube Music으로 보이고**, 거기서 재생을 시작하면 화면이 그쪽으로 넘어갑니다. 그래서 기본은 꺼 두었습니다.
 
 ### 되는 것과 안 되는 것
 
@@ -140,7 +140,7 @@ google-chrome --user-data-dir="$HOME/.config/youtube-music" --app=https://music.
 - YouTube Music에는 다른 앱이 재생을 조종하는 공식 방법이 없습니다. 그래서 앱이나 브라우저가 운영체제에 알려 주는 재생 정보(Windows의 미디어 제어, Linux의 MPRIS)를 받아 씁니다. 안 되는 것들은 YouTube Music 창에서 하면 됩니다.
 - Spotify와 YouTube Music 가운데 **방금 재생을 시작한 쪽**을 보여 줍니다. 둘 다 켜져 있으면 곡 정보 옆의 표시를 눌러 바꿀 수 있습니다. 이 앱에서 Spotify 곡을 틀면 YouTube Music은 멈춥니다.
 - Windows에서는 처음 켤 때 Windows에 들어 있는 C# 컴파일러로 작은 도우미 프로그램(`app/player/smtc.cs`)을 한 번 만들어 씁니다. 메모리는 30MB쯤 씁니다.
-- Spotify Client ID 없이 YouTube Music만 써도 됩니다. YouTube Music을 틀지 않는 동안에는 가짜 곡이 보입니다.
+- Spotify Client ID 없이 YouTube Music만 써도 됩니다. YouTube Music을 틀지 않는 동안에는 곡을 틀어 달라는 안내가 보입니다.
 
 ## 다른 기기, 다른 계정
 
@@ -170,7 +170,7 @@ WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복사해 실행합니다(
 | `design/` | 화면 디자인 원본 |
 | `app/main.js` | 창, 트레이, 단축키, 알림 |
 | `app/desktop.js` | Windows·Linux별 아이콘과 자동 시작 |
-| `app/player/` | Spotify 연결(`spotify.js`), YouTube Music 리모컨(`ytmusic.js`, Windows는 `smtc.js`·`smtc.cs`, Linux는 `ytmpris.js`), 둘을 묶는 `hub.js`, 가짜 플레이어(`mock.js`) |
+| `app/player/` | Spotify 연결(`spotify.js`), YouTube Music 리모컨(`ytmusic.js`, Windows는 `smtc.js`·`smtc.cs`, Linux는 `ytmpris.js`), 둘을 묶는 `hub.js`, Client ID가 없을 때의 빈 플레이어(`none.js`), 자동 점검용 가짜 플레이어(`mock.js`, `GYEOTNUN_DEMO=1`로 켜면 볼 수 있음) |
 | `app/renderer/` | 화면 |
 | `release/` | 배포 파일에 넣는 안내문과 실행 스크립트, rpm 설계도(`music-on-desk.spec`) |
 

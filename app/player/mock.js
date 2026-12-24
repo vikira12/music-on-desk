@@ -1,4 +1,4 @@
-// 가짜 플레이어. Spotify 연결 전까지 화면을 움직이게 하는 용도.
+// 가짜 플레이어. GYEOTNUN_DEMO=1로 켰을 때(자동 점검, 화면 구경) 화면을 움직이게 하는 용도.
 // Spotify 플레이어도 같은 메서드와 'state' 이벤트를 제공하면 그대로 교체할 수 있다.
 const { EventEmitter } = require('node:events');
 

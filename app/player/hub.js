@@ -1,11 +1,11 @@
-// Spotify(연결 전에는 가짜 플레이어)와 YouTube Music을 한 플레이어처럼 묶는다. 방금 재생을 시작한 쪽을 화면에 보여 주고 조종한다.
+// Spotify(Client ID가 없으면 빈 플레이어)와 YouTube Music을 한 플레이어처럼 묶는다. 방금 재생을 시작한 쪽을 화면에 보여 주고 조종한다.
 // YouTube Music은 재생·멈춤·이전·다음·이동만 되므로, 플레이리스트·검색 같은 나머지 명령은 늘 Spotify로 간다
 const { EventEmitter } = require('node:events');
 
 const PLAYBACK = ['toggle', 'next', 'prev', 'seek'], SPOTIFY_ONLY = ['shuffle', 'repeat', 'volume', 'mute', 'like'], STARTS = ['playList', 'playSorted', 'playTrack'];
 
 class Hub extends EventEmitter {
-  // main: SpotifyPlayer 또는 MockPlayer, ytm: YtMusicPlayer, commands: 화면에서 부를 수 있는 메서드 이름
+  // main: SpotifyPlayer, NoSpotify 또는 MockPlayer, ytm: YtMusicPlayer, commands: 화면에서 부를 수 있는 메서드 이름
   constructor(main, ytm, commands) {
     super();
     Object.assign(this, { main, ytm, cur: 'main', manual: false, was: { main: false, ytm: false } });
@@ -45,7 +45,7 @@ class Hub extends EventEmitter {
     this.emit('state', this.state(m));
   }
   state(m = this.main.state()) {
-    const sources = this.ytm.present ? ['spotify', 'ytmusic'] : ['spotify'];
+    const sources = [...(m.status === 'off' ? [] : ['spotify']), ...(this.ytm.present ? ['ytmusic'] : [])]; // 쓸 수 없는 Spotify로는 바꾸는 버튼을 두지 않는다
     if (this.cur !== 'ytm' || !this.ytm.present) return { ...m, source: 'spotify', sources };
     // 설정 화면의 계정 칸은 YouTube Music을 듣는 중에도 Spotify 연결 상태를 보여 준다
     return { ...this.ytm.state(), user: m.user, spotify: { status: m.status, demo: !!m.demo }, sources };
