@@ -459,12 +459,13 @@
   }
   function moveSlide(e) { scrub.f = fraction(scrub.el, e); applySlide(); }
   function applySlide() {
+    if (scrub.kind === 'alpha') scrub.f = Math.max(0.4, scrub.f); // 40%보다 흐리면 글자를 읽을 수 없다
     const { el, kind, f } = scrub, pct = f * 100 + '%';
     el.querySelector('[data-fill]').style.width = pct;
     const knob = el.querySelector('[data-knob]'); if (knob) knob.style.left = pct;
     if (kind === 'seek') { hint(el, f); tick(); }
     if (kind === 'volume') { P.volume = Math.round(f * 100); P.muted = false; }
-    if (kind === 'alpha') { S = { ...S, alpha: Math.round(40 + f * 60) }; render(); }
+    if (kind === 'alpha') { S = { ...S, alpha: Math.round(f * 100) }; render(); }
   }
   function endSlide() {
     const { el, kind, f } = scrub;
@@ -594,10 +595,10 @@
     'sub-save': saveForm,
     'sub-del': () => { const old = S.subs; saveSubs(old.filter((s) => s.id !== ui.form.id)); go('subs'); flash('구독을 삭제했어요', () => { saveSubs(old); render(); }); },
     'on-top': () => api.ui('set', 'onTop', !S.onTop),
-    'ytm-chrome': () => api.ui('set', 'ytmChrome', !S.ytmChrome),
+    'chrome-tabs': () => api.ui('set', 'chromeTabs', !S.chromeTabs),
     login: () => run('login'),
     logout: () => run('logout'),
-    action: () => run({ login: 'login', nodevice: 'openApp' }[P.status] || 'retry'),
+    action: () => (P.status === 'off' ? go('settings') : run({ login: 'login', nodevice: 'openApp' }[P.status] || 'retry')),
     'open-spotify': () => run('openTrack'),
     // 누르면 그 플레이리스트를 바로 재생한다. 정렬을 바꿔 뒀으면 보이는 순서의 첫 곡부터 튼다
     'pan-list': async (d) => {

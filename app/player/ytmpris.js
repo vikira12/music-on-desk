@@ -14,7 +14,7 @@ const WITH_URL = /^(firefox|plasma-browser-integration)(\.|$)/;
 const ONLY_YTM = /\s--app(=https:\/\/music\.youtube\.com(?=[/\s]|$)|-id=cinhimbnkkaeohfgghhklpknlkffjgod(?=\s|$))/;
 const exe = (cmdline) => cmdline.split(' ')[0].split('/').pop();
 const isYtmBrowser = (cmdline) => (/\s--user-data-dir=/.test(cmdline) && ONLY_YTM.test(cmdline)) || APP.test(exe(cmdline));
-// 설정에서 'Chrome 탭도 연결'을 켜면 평소 쓰는 Chrome 계열 브라우저도 통째로 YouTube Music으로 본다. 다른 사이트의 소리도 같이 잡힌다. Chromium으로 만든 다른 앱(Discord 등)은 빼려고 브라우저 이름만 본다
+// 설정에서 'Chrome 탭·앱도 연결'을 켜면 평소 쓰는 Chrome 계열 브라우저도 통째로 YouTube Music으로 본다. 다른 사이트의 소리도 같이 잡힌다. Chromium으로 만든 다른 앱(Discord 등)은 빼려고 브라우저 이름만 본다
 const BROWSER = /^(google-chrome|chrome|chromium|brave|msedge|microsoft-edge|vivaldi|opera|thorium)/i;
 const isBrowser = (cmdline) => BROWSER.test(exe(cmdline));
 const isYtmUrl = (url) => { try { return new URL(url).hostname === 'music.youtube.com'; } catch { return false; } };

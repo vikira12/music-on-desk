@@ -9,6 +9,8 @@ const { spawn } = require('node:child_process');
 const { Smtc, YT_MUSIC, build } = require('../player/smtc');
 const { YtMusicPlayer } = require('../player/ytmusic');
 const { Hub } = require('../player/hub');
+const { MockPlayer } = require('../player/mock');
+const { NoSpotify } = require('../player/none');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 흉내 낸 도우미 프로세스
@@ -143,6 +145,15 @@ const sess = (x) => ({ app: 'Chrome._crx_cinhimbnkkghhklpknlkffjgod', status: 'P
     assert.equal(h.state().source, 'ytmusic');
     h.source('spotify'); m.set({});
     assert.equal(h.state().source, 'spotify', '직접 고르면 가짜 곡으로도 돌아갈 수 있다'); }
+
+  // Client ID가 없을 때: 가짜 곡 없이 비어 있다가 YouTube Music을 틀면 그쪽만 보여 준다
+  { const br = new FakeBridge(), y = new YtMusicPlayer({ bridge: br }), h = new Hub(new NoSpotify(), y, [...MockPlayer.COMMANDS, 'source']); h.start();
+    let s = h.state(); assert.ok(s.status === 'off' && !s.track && !s.demo && !s.user && !s.sources.length);
+    assert.deepEqual(h.playlists(), []); assert.throws(() => h.search('q'), /Client ID/); assert.throws(() => h.toggle(), /Client ID/);
+    br.emit('state', sess({ status: 'Paused' })); s = h.state();
+    assert.ok(s.source === 'ytmusic' && s.sources.join() === 'ytmusic' && s.spotify.status === 'off', '멈춰 있어도 보여 주고, 바꿀 곳은 없다');
+    h.toggle(); assert.equal(br.sent.at(-1), 'play');
+    br.emit('state', null); assert.equal(h.state().status, 'off'); }
 
   // ---- 실제 도우미 (Windows만) ----
   if (process.platform === 'win32') {

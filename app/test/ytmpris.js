@@ -80,7 +80,7 @@ const open = async (on) => { const bus = fake(on), b = new YtMpris(bus.deps), go
     await bus.owner(own, null); assert.ok(b.cur === null && got.at(-1) === null, '창을 닫으면 없는 것으로 알린다');
     b.stop(); }
 
-  // ---- 설정에서 'Chrome 탭도 연결'을 켰을 때: 평소 쓰는 Chrome 계열 브라우저도 ----
+  // ---- 설정에서 'Chrome 탭·앱도 연결'을 켰을 때: 평소 쓰는 Chrome 계열 브라우저도 ----
   for (const c of ['/opt/google/chrome/chrome --ozone-platform=wayland', '/usr/lib64/chromium-browser/chromium-browser --enable-features=X', '/app/extra/chrome', '/opt/brave.com/brave/brave', '/opt/microsoft/msedge/msedge', '/opt/vivaldi/vivaldi-bin', '/usr/bin/google-chrome-stable']) assert.ok(isBrowser(c), c);
   for (const c of ['/usr/share/discord/Discord', '/opt/music-on-desk/music-on-desk --ozone-platform=x11', '/usr/lib/slack/slack', '/usr/share/code/code', '']) assert.ok(!isBrowser(c), '브라우저가 아닌 앱: ' + c);
   { const DC = P + 'chromium.instance7000', bus = fake({ [CR]: { props: props(), cmd: '/opt/google/chrome/chrome --ozone-platform=wayland' }, [DC]: { props: props({ title: '통화' }), cmd: '/usr/share/discord/Discord' } }), b = new YtMpris({ ...bus.deps, anyChrome: true }), got = [];
