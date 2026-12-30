@@ -119,9 +119,11 @@ const tests = {
     x.say({ t: 'state', track: T, playing: true, positionMs: 0 }); await wait(40); assert.deepEqual([h.link.can.lists, h.last('state')], [false, undefined]); await assert.rejects(h.link.request('lists'));
   },
   async '폴더의 확장보다 옛 코드가 돌고 있으면 알리고, 스스로 바꿀 수 있는 것에는 바꾸라고 한다'() {
-    const run = async (extension, more) => { const h = await make({ extension }); live.add(h.link); const x = await join(h.at, { t: 'hello', protocol: 1, version: '1.1.0', can: CAN, ...more }); await until(() => h.link.status === 'ok', 'hello'); await wait(20); return [h.link.stale, x.got.map((m) => m.cmd)]; };
+    const run = async (extension, more, rpm) => { const h = await make({ extension, rpm }); live.add(h.link); const x = await join(h.at, { t: 'hello', protocol: 1, version: '1.1.0', can: CAN, ...more }); await until(() => h.link.status === 'ok', 'hello'); await wait(20); return [h.link.stale, x.got.map((m) => m.cmd)]; };
     assert.deepEqual(await run('1.1.0', { code: '1.0.9' }), ['self', ['update']]); assert.deepEqual(await run('1.1.0', {}), ['hand', []], '1.0.0까지는 코드의 버전을 알려 주지 않았고 바꾸라는 말도 모른다');
     for (const [folder, more] of [['1.1.0', { code: '1.1.0' }], ['1.1.0', { code: '1.2.0' }], ['1.0.0', {}], [null, { code: '1.0.0' }], [undefined, {}]]) assert.deepEqual(await run(folder, more), ['', []], `${folder} ${more.code}`);
+    // rpm이 깔아 준 확장은 탭을 닫아도 새로 고쳐도 바뀌지 않는다
+    for (const [code, want] of [['1.1.0', 'rpm'], [undefined, 'rpm'], ['1.2.0', ''], ['1.2.0.1', ''], ['1.3.0', '']]) assert.deepEqual(await run(null, { code }, '1.2.0'), [want, []], `rpm ${code}`);
     assert.deepEqual(await run('1.1.0', { code: { a: 1 } }), ['hand', []]); const h = await make({ extension: '1.1.0' }); live.add(h.link); assert.equal(h.link.stale, '', '아무도 안 붙었을 때');
   },
   async '모르는 메시지와 잘못된 형식은 버린다'() {

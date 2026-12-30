@@ -27,16 +27,16 @@ const list = (l) => (obj(l) && typeof l.id === 'string' && l.id && typeof l.name
 const account = (a) => (obj(a) && str(a.name, 100) ? { name: str(a.name, 100), handle: str(a.handle, 100), photo: picture(a.photo) } : null);
 
 class YtLink extends EventEmitter {
-  // extension: 이 PC의 확장 폴더에 있는 확장의 버전. 나머지는 시험용: path, timeout(대답을 기다리는 ms), resync(명령 뒤 상태를 되돌리는 ms), art(url) → Buffer
+  // extension: 이 PC의 확장 폴더에 있는 확장의 버전, rpm: rpm이 확장을 깔아 준 PC면 앱의 버전(확장도 같은 번호를 쓴다). 나머지는 시험용: path, timeout(대답을 기다리는 ms), resync(명령 뒤 상태를 되돌리는 ms), art(url) → Buffer
   constructor(deps = {}) {
     super();
-    Object.assign(this, { path: deps.path || endpoint(), timeout: deps.timeout || 10000, resync: deps.resync || 2600, readArt: deps.art || readArt, extension: deps.extension || null });
+    Object.assign(this, { path: deps.path || endpoint(), timeout: deps.timeout || 10000, resync: deps.resync || 2600, readArt: deps.art || readArt, extension: deps.extension || null, rpm: deps.rpm || null });
     this.conns = new Set(); this.asks = new Map(); this.seq = 0; this.artUrl = null; this.shown = null;
   }
   // 브라우저가 여럿 붙으면 재생 중인 쪽, 없으면 마지막에 소식을 준 쪽
   get cur() { let best = null; for (const c of this.conns) if (c.ok && (!best || c.playing > best.playing || (c.playing === best.playing && c.at > best.at))) best = c; return best; }
   get status() { return this.cur ? 'ok' : [...this.conns].some((c) => c.old) ? 'old' : 'none'; }
-  // 폴더의 확장은 새것으로 바뀌었는데 브라우저에서는 아직 옛것이 도는지. self: 한가할 때 스스로 바뀐다, hand: 직접 새로 고쳐야 한다(1.0.0까지)
+  // 새 확장이 있는데 브라우저에서는 아직 옛것이 도는지. self: 탭을 닫으면 스스로 바뀐다, hand: 직접 새로 고쳐야 한다(1.0.0까지), rpm: 새 rpm을 설치하고 Chrome을 다시 켜야 한다
   get stale() { return this.cur?.stale || ''; }
   get can() { return this.cur?.can || NONE; }
   get items() { return this.cur?.items || []; }
@@ -84,8 +84,8 @@ class YtLink extends EventEmitter {
     if (m.t === 'hello') {
       c.old = m.protocol !== PROTOCOL; c.ok = !c.old;
       c.can = c.ok ? Object.fromEntries(Object.keys(NONE).map((k) => [k, !!obj(m.can) && m.can[k] === true])) : NONE;
-      const code = str(m.code, 20);
-      c.stale = !this.extension || !newer(this.extension, code || '1.0.0') ? '' : code ? 'self' : 'hand';
+      const code = str(m.code, 20), old = (v) => !!v && newer(v, code || '1.0.0');
+      c.stale = old(this.extension) ? (code ? 'self' : 'hand') : old(this.rpm) ? 'rpm' : '';
       if (c.stale === 'self') c.sock.write(encode({ cmd: 'update' }));
       return this.emit('link');
     }

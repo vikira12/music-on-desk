@@ -9,6 +9,8 @@ const HOST = 'io.github.music_on_desk';
 const EXT_ID = 'okidomppepfamfccgicmhmgfhciddadc'; // extension/manifest.json의 key에서 나온 확장 ID
 const SYSTEM = `/etc/opt/chrome/native-messaging-hosts/${HOST}.json`;
 
+// 확장까지 깔아 주는 rpm으로 설치했는지. 그 확장은 앱이 스스로 바뀌어도 그대로 있다가 새 rpm을 설치할 때 바뀐다
+const byRpm = (platform = process.platform, system = SYSTEM) => platform === 'linux' && fs.existsSync(system);
 const card = (exe) => JSON.stringify({ name: HOST, description: 'music on desk', path: exe, type: 'stdio', allowed_origins: [`chrome-extension://${EXT_ID}/`] }, null, 2) + '\n';
 function write(file, text, mode) {
   try { if (fs.readFileSync(file, 'utf8') === text) return; } catch { /* 아직 없음 */ }
@@ -49,7 +51,7 @@ async function register({ userData, platform = process.platform, home = os.homed
 // 사용자가 Chrome에 직접 넣는 확장 폴더(to)를 앱 코드에 함께 든 확장(from)과 같게 맞춘다. 앱만 새 버전으로 바뀌면 그 폴더는 옛것으로 남기 때문이다
 // 돌려주는 값: 폴더에 있는 확장의 버전. 직접 넣을 폴더가 없으면 null
 function place(from, to, { platform = process.platform, system = SYSTEM } = {}) {
-  if (platform === 'linux' && fs.existsSync(system)) return null; // rpm은 확장까지 깔아 준다
+  if (byRpm(platform, system)) return null;
   try {
     for (const f of fs.existsSync(from) ? fs.readdirSync(from) : []) {
       const now = fs.readFileSync(path.join(from, f)), file = path.join(to, f);
@@ -60,4 +62,4 @@ function place(from, to, { platform = process.platform, system = SYSTEM } = {}) 
   } catch (e) { console.error('Chrome 확장 폴더를 고치지 못했어요', e.message); } // 고칠 수 없는 자리에 앱을 둔 경우
   try { return JSON.parse(fs.readFileSync(path.join(to, 'manifest.json'), 'utf8')).version; } catch { return null; }
 }
-module.exports = { register, place, EXT_ID, HOST };
+module.exports = { register, place, byRpm, EXT_ID, HOST };

@@ -4,7 +4,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { register, place: placeExtension, EXT_ID, HOST } = require('../player/ytregister');
+const { register, place: placeExtension, byRpm, EXT_ID, HOST } = require('../player/ytregister');
 const { extensionId } = require('../../release/crx');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "mod reg '한글' "));
@@ -27,7 +27,7 @@ const tests = {
     assert.deepEqual([m.name, m.type, m.path, m.allowed_origins], [HOST, 'stdio', path.join(p.userData, 'ythost-1.exe'), [`chrome-extension://${EXT_ID}/`]]);
     assert.deepEqual(ran, [['reg.exe', 'add', `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST}`, '/ve', '/t', 'REG_SZ', '/d', file, '/f']]);
   },
-  async 'Linux: rpm이 등록해 두었으면 손대지 않는다'() { const p = place(); fs.writeFileSync(p.system, '{}'); assert.equal(await register({ ...p, platform: 'linux' }), 'system'); assert.ok(!fs.existsSync(path.join(p.home, '.config/google-chrome/NativeMessagingHosts'))); },
+  async 'Linux: rpm이 등록해 두었으면 손대지 않는다'() { const p = place(); fs.writeFileSync(p.system, '{}'); assert.equal(await register({ ...p, platform: 'linux' }), 'system'); assert.ok(!fs.existsSync(path.join(p.home, '.config/google-chrome/NativeMessagingHosts'))); assert.deepEqual([byRpm('linux', p.system), byRpm('win32', p.system), byRpm('linux', p.system + 'x')], [true, false, false]); },
   async 'Linux: 전에 사용자 폴더에 등록한 것이 있으면 rpm의 것을 가리지 않게 지운다'() {
     const p = place(), dir = path.join(p.home, '.config/google-chrome/NativeMessagingHosts'); await register({ ...p, platform: 'linux' }); fs.writeFileSync(path.join(dir, 'com.other.json'), '{}');
     fs.writeFileSync(p.system, '{}'); assert.equal(await register({ ...p, platform: 'linux' }), 'system'); assert.deepEqual([fs.readdirSync(dir), fs.existsSync(path.join(p.userData, 'ythost'))], [['com.other.json'], false]);

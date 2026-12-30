@@ -198,7 +198,7 @@ YouTube Music에서 곡을 틀면 music on desk가 그 곡을 보여 주고 조�
 
 연결되었는지는 앱 설정 아래쪽의 **Chrome 확장**에서 볼 수 있습니다. 앱이나 Chrome을 다시 켜면 30초 안에 다시 연결됩니다.
 
-- **읽는 것:** `music.youtube.com`의 지금 곡, 재생목록, 내 플레이리스트의 이름과 곡, 설정에 보여 줄 계정 이름·핸들·사진뿐입니다. 다른 사이트는 읽지 않습니다. 쿠키나 로그인 정보도 꺼내지 않고, 읽은 것은 이 PC의 music on desk에만 보냅니다.
+- **읽는 것:** `music.youtube.com`의 지금 곡과 재생 상태(셔플·반복·음량), 재생목록, 내 플레이리스트의 이름과 곡, 설정에 보여 줄 계정 이름·핸들·사진뿐입니다. 다른 사이트는 읽지 않습니다. 쿠키나 로그인 정보도 꺼내지 않고, 읽은 것은 이 PC의 music on desk에만 보냅니다.
 - **확장이 연결된 동안**에는 평소 쓰는 탭이 그대로 연결되고, 그 브라우저의 다른 사이트 소리는 YouTube Music으로 보이지 않습니다. 확장이 없는 **다른 브라우저**에서 튼 것은 아래 [Windows](#windows)·[Linux](#linux)의 조건대로 보입니다. 같은 Chrome에서 프로필을 여럿 쓰면 프로필마다 확장을 켜 두세요. 확장이 없는 프로필은 Linux에서 구별할 수 없어 보이지 않습니다.
 - **갑자기 목록이 안 보이면:** YouTube Music에는 이런 목록을 주는 공식 방법이 없어 페이지 내부의 데이터를 씁니다. YouTube Music이 내부를 바꾸면 `YouTube Music이 바뀌어 목록을 읽지 못해요`가 나올 수 있습니다. 고칠 곳은 내부 이름을 아는 유일한 파일인 `extension/adapter.js`입니다.
 - YouTube Music에서 회색으로 나오는 **재생할 수 없는 곡**은 여기서도 흐리게 보이고 눌리지 않습니다. 플레이리스트를 틀면 재생할 수 있는 첫 곡부터 나옵니다.
@@ -270,7 +270,7 @@ Safari와 Firefox에서 튼 곡은 보이지 않습니다. macOS에는 다른 �
 | 안 되는 것 | 검색, 좋아요, 플레이리스트에 담기·빼기·정렬 |
 
 - YouTube Music에는 다른 앱이 재생을 조종하는 공식 방법이 없습니다. 그래서 확장이 없으면 앱이나 브라우저가 운영체제에 알려 주는 재생 정보(Windows의 미디어 제어, Linux의 MPRIS)를 받아 씁니다. 안 되는 것들은 YouTube Music 창에서 하면 됩니다.
-- Spotify와 YouTube Music 가운데 **방금 재생을 시작한 쪽**을 보여 줍니다. 이 앱에서 Spotify 곡을 틀면 YouTube Music은 멈춥니다.
+- Spotify와 YouTube Music 가운데 **방금 재생을 시작한 쪽**을 보여 줍니다. 이 앱에서 Spotify 곡을 틀면 YouTube Music은 멈춥니다. 반대로 YouTube Music 곡을 틀면 그 곡이 시작된 뒤에 Spotify를 멈추고, 시작되지 않으면 Spotify를 그대로 둡니다.
 - Windows에서는 처음 켤 때 Windows에 들어 있는 C# 컴파일러로 작은 도우미 프로그램(`app/player/smtc.cs`, 확장용 `ythost.cs`)을 한 번 만들어 씁니다. 메모리는 30MB쯤 씁니다.
 - Spotify Client ID 없이 YouTube Music만 써도 됩니다. YouTube Music을 틀지 않는 동안에는 **YouTube Music 열기** 버튼이 보입니다.
 
@@ -326,7 +326,7 @@ Windows의 Git Bash나 WSL에서는 `app/run.sh`를 쓰면 Windows 쪽으로 복
 |---|---|
 | [vikira12](https://github.com/vikira12) | 앱 기획과 개발, 화면 디자인, Spotify 연결, 멜론 가져오기, 구독 알림, YouTube Music 리모컨(Windows), 음량 단축키, Windows·Linux·Mac 지원과 배포, 자동 업데이트 |
 | [yunho09](https://github.com/yunho09) | Linux(GNOME) 창 동작 개선, 곡 정렬, 플레이리스트 순서 바꾸기, 가로 바 목록, 긴 플레이리스트 읽기, 바 셔플 버튼, 로그인 유지 보강, 재생 중 GPU 사용 줄이기, 정렬한 순서대로 재생, 실제 다음 곡 표시, 곡 넘김 반응 개선, 초소형 멈춤 버튼, 버튼 클릭 씹힘 수정, 재생 오류 대처, Linux 요청 줄이기, 정렬 재생 중 목록 이탈 수정, Linux에서 YouTube Music 조종 ([PR #1](https://github.com/vikira12/music-on-desk/pull/1), [PR #2](https://github.com/vikira12/music-on-desk/pull/2), [PR #3](https://github.com/vikira12/music-on-desk/pull/3), [PR #4](https://github.com/vikira12/music-on-desk/pull/4), [PR #5](https://github.com/vikira12/music-on-desk/pull/5), [PR #6](https://github.com/vikira12/music-on-desk/pull/6), [PR #7](https://github.com/vikira12/music-on-desk/pull/7), [PR #8](https://github.com/vikira12/music-on-desk/pull/8), [PR #9](https://github.com/vikira12/music-on-desk/pull/9), [PR #10](https://github.com/vikira12/music-on-desk/pull/10)) |
-| [Heiji57](https://github.com/Heiji57) | Spotify 없이 YouTube Music만 쓰는 화면(가짜 곡 대신 안내), Linux에서 Chrome 탭·설치한 앱 기본 연결, 투명도 바 위치 맞춤, Chrome 확장으로 YouTube Music의 재생목록·플레이리스트·셔플·반복, 기본 앱 설정과 아이콘 전환 ([PR #11](https://github.com/vikira12/music-on-desk/pull/11), [PR #12](https://github.com/vikira12/music-on-desk/pull/12)) |
+| [Heiji57](https://github.com/Heiji57) | Spotify 없이 YouTube Music만 쓰는 화면(가짜 곡 대신 안내), Linux에서 Chrome 탭·설치한 앱 기본 연결, 투명도 바 위치 맞춤, Chrome 확장으로 YouTube Music의 재생목록·플레이리스트·셔플·반복·음량, 긴 플레이리스트 나누어 받기, 재생 실패 때 Spotify 유지, 기본 앱 설정과 아이콘 전환 ([PR #11](https://github.com/vikira12/music-on-desk/pull/11), [PR #12](https://github.com/vikira12/music-on-desk/pull/12), [PR #13](https://github.com/vikira12/music-on-desk/pull/13), [PR #14](https://github.com/vikira12/music-on-desk/pull/14)) |
 
 버전별 자세한 내용은 [변경 내역](CHANGELOG.md)에 있습니다.
 

@@ -4,12 +4,18 @@
 
 ## 다음 버전
 
-2026-12-29 · [Heiji57](https://github.com/Heiji57)
+2026-12-30 · [Heiji57](https://github.com/Heiji57) · [PR #13](https://github.com/vikira12/music-on-desk/pull/13), [PR #14](https://github.com/vikira12/music-on-desk/pull/14)
 
 - YouTube Music에서도 큰 카드의 막대와 단축키로 **음량**을 바꾸고 음소거할 수 있습니다(Chrome 확장 필요). 음량은 YouTube Music 화면에 보이는 값과 같습니다.
 - YouTube Music의 **긴 플레이리스트**를 나누어 받습니다. 누르면 다 받기를 기다리지 않고 바로 틀고, 받은 곡부터 보여 줍니다.
 - Spotify를 듣다가 누른 YouTube Music 곡이 **재생되지 않으면** Spotify를 멈추지 않고 그대로 둡니다. 전에는 둘 다 조용해졌습니다.
 - YouTube Music 곡을 누르고 바로 Spotify 곡으로 옮겨도, 늦게 시작한 앞의 곡이 겹쳐 들리지 않게 합니다.
+- 음량과 나누어 받기는 Chrome 확장도 새것이어야 됩니다. 직접 넣은 확장은 열려 있는 YouTube Music 탭을 모두 닫으면 바뀌고, Fedora는 새 rpm을 설치하고 Chrome을 다시 켜야 바뀝니다.
+
+[vikira12](https://github.com/vikira12)가 합치면서 고친 것
+
+- 작은 바에서 긴 안내가 `Chrome 확장을 새로 …`처럼 잘려 읽을 수 없던 것을 고쳤습니다. 이제 두 줄로 보여 줍니다.
+- 옛 확장이 연결되어 있어 음량을 바꿀 수 없으면, 그 확장을 새것으로 바꾸는 방법을 알려 줍니다. rpm으로 깐 확장이 옛것일 때는 설정에서도 알려 줍니다.
 
 ## [1.1.0](https://github.com/vikira12/music-on-desk/releases/tag/v1.1.0)
 

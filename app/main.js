@@ -11,7 +11,7 @@ const { YtMpris } = require('./player/ytmpris');
 const { YtMusicPlayer } = require('./player/ytmusic');
 const { YtBridge } = require('./player/ytbridge');
 const { YtLink } = require('./player/ytlink');
-const { register, place: placeExtension } = require('./player/ytregister');
+const { register, place: placeExtension, byRpm } = require('./player/ytregister');
 const { Hub } = require('./player/hub');
 const { openYtm } = require('./player/ytopen');
 const { pick } = require('./colors');
@@ -79,7 +79,7 @@ function ytmImage(buf) {
 const COMMANDS = [...MockPlayer.COMMANDS, 'source', 'openYtm', 'spotifyLists'];
 function createPlayer() {
   const fallback = process.env.GYEOTNUN_DEMO ? null : process.platform === 'win32' ? new Smtc({ dir: app.getPath('userData') }) : LINUX ? new YtMpris({ anyChrome: settings.chromeTabs === true }) : null;
-  const bridge = process.env.GYEOTNUN_DEMO ? null : new YtBridge({ link: new YtLink({ extension }), fallback }); // 확장이 있으면 다음 곡과 플레이리스트까지, 없으면 fallback으로 기본 조작만
+  const bridge = process.env.GYEOTNUN_DEMO ? null : new YtBridge({ link: new YtLink({ extension, rpm: app.isPackaged && byRpm() ? VERSION : null }), fallback }); // 확장이 있으면 다음 곡과 플레이리스트까지, 없으면 fallback으로 기본 조작만
   return new Hub(createSpotify(), new YtMusicPlayer({ bridge, image: ytmImage }), COMMANDS, { preferred: settings.defaultSource, open: () => openYtm({ openExternal: (u) => shell.openExternal(u), openPath: (f) => shell.openPath(f) }) });
 }
 // 내려받은 버전은 실행 파일 옆의 config.json, 소스로 실행할 때는 app/config.json. Mac은 앱 안을 고치면 서명이 깨지므로 저장 폴더에 두고 설정 화면에서 넣는다

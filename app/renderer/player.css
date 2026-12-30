@@ -276,6 +276,7 @@
 .tile svg { width: 22px; height: 22px; }
 .inline-toast { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
 .inline-toast span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.inline-toast.long span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.35; }
 .inline-toast svg { width: 16px; height: 16px; color: var(--accent); flex: none; }
 
 /* ---------- 9. 큰 카드 ---------- */
