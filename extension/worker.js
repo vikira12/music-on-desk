@@ -1,7 +1,7 @@
 // 탭들과 앱 사이를 잇는다. 앱에는 한 번만 붙고, 조종할 탭 하나의 소식만 넘긴다. YouTube Music 안쪽 일은 모른다
 const HOST = 'io.github.music_on_desk', PROTOCOL = 1;
 // 이 코드의 버전. 폴더의 파일만 새것으로 바뀌면 Chrome은 manifest.json의 버전만 새로 읽고 이 코드는 옛것을 계속 돌리므로 따로 적는다
-const CODE = '1.1.0';
+const CODE = '1.2.0';
 
 // 재생 중인 탭, 없으면 마지막에 쓴 탭
 function pickTab(tabs) {
