@@ -4,7 +4,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { register, place: placeExtension, byRpm, EXT_ID, HOST } = require('../player/ytregister');
+const { register, watch, place: placeExtension, byRpm, EXT_ID, HOST } = require('../player/ytregister');
 const { extensionId } = require('../../release/crx');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "mod reg '한글' "));
@@ -47,6 +47,18 @@ const tests = {
     fs.mkdirSync(path.join(lib, 'Microsoft Edge')); await register({ ...p, platform: 'darwin' });
     const m = json(at('Microsoft Edge')); assert.deepEqual(m, json(at('Google/Chrome'))); assert.deepEqual([m.path, m.allowed_origins], [path.join(p.userData, 'ythost'), [`chrome-extension://${EXT_ID}/`]]);
     if (process.platform !== 'win32') runs(m.path, p);
+  },
+  async '앱을 켠 뒤에 Chrome을 설치해도 등록한다'() {
+    const p = place(false), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (const [platform, dir] of [['darwin', path.join(p.home, 'Library', 'Application Support', 'Google', 'Chrome')], ['linux', path.join(p.home, '.config', 'google-chrome')]]) {
+      const file = path.join(dir, 'NativeMessagingHosts', HOST + '.json'), timer = watch({ ...p, platform }, 20);
+      try {
+        await wait(100); assert.ok(!fs.existsSync(dir), 'Chrome을 켜기 전에는 폴더를 만들지 않는다');
+        fs.mkdirSync(dir, { recursive: true }); for (let i = 0; i < 200 && !fs.existsSync(file); i++) await wait(20);
+        assert.equal(json(file).path, path.join(p.userData, 'ythost'));
+      } finally { clearInterval(timer); }
+    }
+    let ran = 0; assert.equal(watch({ ...p, platform: 'win32', build: async (d) => path.join(d, 'x.exe'), run: async () => { ran++; } }, 20), null, 'Windows는 한 번이면 된다'); await wait(150); assert.equal(ran, 1);
   },
   '직접 넣는 확장 폴더를 앱에 든 확장과 같게 맞춘다'() {
     const p = place(), from = path.join(p.userData, 'from'), to = path.join(p.userData, 'to'), save = (d, v, code) => { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'manifest.json'), JSON.stringify({ version: v })); fs.writeFileSync(path.join(d, 'worker.js'), code); };

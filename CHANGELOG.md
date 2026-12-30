@@ -2,6 +2,12 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전
+
+2026-12-30 · [vikira12](https://github.com/vikira12)
+
+- Mac과 Ubuntu에서 **앱을 먼저 켜고 Chrome을 나중에 설치해도** 앱을 다시 켜지 않고 확장을 연결할 수 있습니다. 전에는 Chrome을 한 번도 켠 적이 없는 컴퓨터에서 앱을 먼저 켜면, 앱을 껐다 켤 때까지 확장이 앱을 찾지 못했습니다. Mac의 Edge도 같습니다.
+
 ## [1.2.0](https://github.com/vikira12/music-on-desk/releases/tag/v1.2.0)
 
 2026-12-30 · [Heiji57](https://github.com/Heiji57) · [PR #13](https://github.com/vikira12/music-on-desk/pull/13), [PR #14](https://github.com/vikira12/music-on-desk/pull/14)

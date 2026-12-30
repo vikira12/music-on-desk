@@ -190,7 +190,7 @@ YouTube Music에서 곡을 틀면 music on desk가 그 곡을 보여 주고 조�
 
 직접 넣을 때는 이렇게 합니다. Chrome이 웹스토어 밖의 확장을 자동으로 설치하지 못하게 막기 때문입니다.
 
-1. music on desk를 한 번 켭니다. 브라우저가 앱을 찾을 수 있게 이때 등록합니다.
+1. music on desk를 켜 둡니다. 브라우저가 앱을 찾을 수 있게 앱이 스스로 등록합니다.
 2. 주소창에 `chrome://extensions`(Edge는 `edge://extensions`)를 넣고 **개발자 모드**를 켭니다.
 3. **압축해제된 확장 프로그램을 로드**를 누르고, 압축을 푼 폴더 안의 `extension` 폴더를 고릅니다. 이 폴더를 옮기거나 지우면 확장도 없어집니다.
    - **Mac**에서는 이 폴더가 평소 보이지 않는 곳에 있습니다. 앱 설정의 **Chrome 확장** 옆 **폴더 열기**를 누르고, 열린 Finder 창의 `extension` 폴더를 `chrome://extensions` 화면으로 끌어다 놓습니다.

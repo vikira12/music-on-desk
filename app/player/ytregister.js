@@ -48,6 +48,13 @@ async function register({ userData, platform = process.platform, home = os.homed
   write(mine, card(sh));
   return 'user';
 }
+// 앱을 켤 때와 그 뒤로 20초마다 적어 둔다(같으면 다시 쓰지 않는다). Mac과 Linux는 브라우저를 한 번이라도 켠 뒤라야 적을 자리가 생기므로, 앱을 먼저 켜고 Chrome을 나중에 설치해도 확장이 앱을 찾게 한다
+// Windows는 Chrome이 없어도 적어 둘 수 있어 한 번이면 된다. 돌려주는 값: 되풀이하는 타이머
+function watch(deps, every = 20000) {
+  const go = () => register(deps).catch((e) => console.error('확장 연결 등록', e.message)); // 못 해도 앱은 그대로 쓴다
+  go();
+  return (deps.platform || process.platform) === 'win32' ? null : setInterval(go, every);
+}
 // 사용자가 Chrome에 직접 넣는 확장 폴더(to)를 앱 코드에 함께 든 확장(from)과 같게 맞춘다. 앱만 새 버전으로 바뀌면 그 폴더는 옛것으로 남기 때문이다
 // 돌려주는 값: 폴더에 있는 확장의 버전. 직접 넣을 폴더가 없으면 null
 function place(from, to, { platform = process.platform, system = SYSTEM } = {}) {
@@ -62,4 +69,4 @@ function place(from, to, { platform = process.platform, system = SYSTEM } = {}) 
   } catch (e) { console.error('Chrome 확장 폴더를 고치지 못했어요', e.message); } // 고칠 수 없는 자리에 앱을 둔 경우
   try { return JSON.parse(fs.readFileSync(path.join(to, 'manifest.json'), 'utf8')).version; } catch { return null; }
 }
-module.exports = { register, place, byRpm, EXT_ID, HOST };
+module.exports = { register, watch, place, byRpm, EXT_ID, HOST };

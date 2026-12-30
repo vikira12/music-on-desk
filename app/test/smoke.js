@@ -171,6 +171,7 @@ async function main() {
   await move('.bar .title'); await wait(250);
   await click('[data-act="expand"]', 500);
   ok('큰 카드로 펼침', await has('.card .main-ctrls'));
+  for (let i = 0; i < 40 && (await has('.enter-expand')); i++) await wait(50); // 바쁜 PC에서는 효과가 늦게 끝난다
   ok('펼침 효과 정리', !(await has('.enter-expand')));
   await shot('04-card');
   await click('[data-act="shuffle"]'); ok('셔플', p.state().shuffle); await click('[data-act="shuffle"]');
