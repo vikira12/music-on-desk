@@ -8,7 +8,7 @@
   const ui = {
     view: 'bar', enter: '', slide: '', toast: null, back: false,
     open: false, panList: null, panTracks: null, panOrder: null, panShuf: null, panSort: '', panReal: null, sortedPlay: null, panFlip: false, center: 0,
-    lists: null, list: null, tracks: null, target: null, filter: '', from: 'card',
+    lists: null, list: null, tracks: null, parts: {}, target: null, filter: '', from: 'card',
     query: '', results: null, recent: null,
     draft: null, fix: -1, matching: false, making: false, picking: false, confirm: '', into: false, form: null
   };
@@ -142,7 +142,7 @@
   const listsStale = () => !ui.lists?.length || foreign();
   // Spotify와 YouTube Music을 오가면 앞에서 받은 목록을 모두 버린다
   function resetLists() {
-    panCache.clear(); openSeq++; realFor = '';
+    panCache.clear(); openSeq++; realFor = ''; ui.parts = {};
     Object.assign(ui, { open: false, panList: null, panTracks: null, panOrder: null, panShuf: null, panSort: '', panReal: null, sortedPlay: null });
     if (SP_VIEWS.includes(ui.view)) return;
     Object.assign(ui, { lists: null, list: null, tracks: null, confirm: '' });
@@ -175,8 +175,12 @@
     if (ui.list) ui.list = r.find((l) => l.id === ui.list.id) || ui.list;
     render();
   }
+  // 목록의 곡을 모두 받는다. parts에는 덜 받은 목록을 적어 둔다: 'load' 받는 중, 'cut' 받다가 끊김
+  async function tracksOf(id) {
+    try { const t = await call('playlistTracks', id); delete ui.parts[id]; return t; } catch (e) { if (ui.parts[id]) ui.parts[id] = 'cut'; throw e; }
+  }
   async function reloadTracks() {
-    const id = ui.list.id, t = await call('playlistTracks', id).catch(() => null);
+    const id = ui.list.id, t = await tracksOf(id).catch(() => null);
     if (t && ui.list?.id === id) { ui.tracks = t; render(); }
     loadLists();
   }
@@ -190,7 +194,7 @@
   async function openList(id) {
     ui.list = ui.lists.find((l) => l.id === id); ui.tracks = null;
     go('tracks');
-    const t = await call('playlistTracks', id).catch(() => []);
+    const t = await tracksOf(id).catch(() => (ui.list?.id === id && ui.tracks) || []); // 받다가 끊겼으면 받은 데까지 둔다
     if (ui.list?.id === id) { ui.tracks = t; render(); if (id === QUEUE) scrollNow(); }
   }
   async function openAdd(track) {
@@ -211,7 +215,7 @@
     // 담기를 연 곳으로 돌아간다
     ui.lists = null;
     if (ui.from === 'tracks' && !ui.list) go('card', 'back');
-    else if (ui.from === 'tracks') { go('tracks'); run('playlistTracks', ui.list.id).then((t) => { if (t) { ui.tracks = t; render(); } }); } else go(ui.from === 'search' ? 'search' : 'card', ui.from === 'search' ? '' : 'back');
+    else if (ui.from === 'tracks') { go('tracks'); tracksOf(ui.list.id).catch(() => null).then((t) => { if (t) { ui.tracks = t; render(); } }); } else go(ui.from === 'search' ? 'search' : 'card', ui.from === 'search' ? '' : 'back');
     loadLists(); // 화면을 옮긴 뒤에: 어느 쪽 목록을 받을지가 화면에 달려 있다
   }
   function setQuery(q, now) {
@@ -345,9 +349,9 @@
   function warm(id) { // 마우스를 올린 목록을 미리 받아 둔다 (같은 요청은 앱이 한 번만 보낸다)
     if (!id || panCache.has(id) || warming.has(id)) return;
     warming.add(id);
-    call('playlistTracks', id).then((t) => { if (t) panCache.set(id, t); }).catch(() => {}).finally(() => warming.delete(id));
+    tracksOf(id).then((t) => { if (t) panCache.set(id, t); }).catch(() => {}).finally(() => warming.delete(id));
   }
-  let openSeq = 0;
+  let openSeq = 0, opening = null; // opening: 곡을 기다리느라 아직 열지 못한 목록
   async function openPan(listId) {
     const view = ui.view, seq = ++openSeq; // 불러오는 사이 화면이 바뀌면(커버를 눌러 접는 등) 열지 않는다
     if (listsStale()) await loadLists(); // 불러오기에 실패해 빈 목록이면 다시 불러온다
@@ -374,13 +378,26 @@
     const cached = panCache.get(id);
     let drawn = cached ? show(cached) : false;
     if (!cached && listId && ui.open && seq === openSeq) { // 처음 보는 목록도 이름부터 바로 바꾼다 (곡은 받아 오는 대로 채움)
-      Object.assign(ui, { panList: id, panTracks: [], panOrder: null, panShuf: null, panReal: null }); render(); drawn = true;
+      Object.assign(ui, { panList: id, panTracks: [], panOrder: null, panShuf: null, panReal: null }); realFor = ''; render(); drawn = true;
     }
-    const fresh = await call('playlistTracks', id).catch(() => (cached ? null : []));
-    if (!fresh) return;
+    const wait = opening = drawn ? null : { id, show: (t) => { drawn = show(t); } };
+    const part = () => (!cached && ui.open && ui.panList === id && ui.panTracks?.length ? ui.panTracks : null); // 받는 중에 먼저 보여 준 곡
+    const fresh = await tracksOf(id).catch(() => null);
+    if (opening === wait) opening = null;
+    if (!fresh) { if (!cached && !part()) show([]); return; }
     panCache.set(id, fresh);
+    if (part()) return fillPan(id, fresh); // 보던 자리를 지키며 나머지를 채운다
     if (!drawn || !cached || !sameTracks(cached, fresh)) show(fresh);
   }
+  function fillPan(id, tracks) { Object.assign(ui, { panTracks: tracks, panOrder: playOrder(id, tracks) }); render(); syncNext(); }
+  // 긴 플레이리스트는 받은 데까지 먼저 온다
+  api.on('tracks', ({ id, tracks }) => {
+    if (!S) return;
+    const load = (show) => { ui.parts[id] = 'load'; show(); };
+    if (ui.view === 'tracks' && ui.list?.id === id && !(ui.tracks?.length >= tracks.length)) load(() => { ui.tracks = tracks; render(); });
+    if (ui.open && ui.panList === id && !(ui.panTracks?.length >= tracks.length)) load(() => fillPan(id, tracks));
+    else if (!ui.open && opening?.id === id) load(() => opening.show(tracks));
+  });
   // 확장 없이 YouTube Music을 듣는 중에는 띄울 목록이 없다(Spotify 플레이리스트를 띄우면 헷갈린다)
   const canPan = () => P.status === 'ready' && (P.source !== 'ytmusic' || P.listsFrom === 'ytmusic');
   let tWarm;
@@ -404,7 +421,7 @@
     const host = e.target.closest('.mini-host');
     if (host && !host.contains(e.relatedTarget)) closePanSoon();
   });
-  function closePanSoon() { clearTimeout(tHover); tHover = setTimeout(() => { if (ui.open) { ui.open = false; render(); } }, 300); }
+  function closePanSoon() { clearTimeout(tHover); tHover = setTimeout(() => { openSeq++; opening = null; if (ui.open) { ui.open = false; render(); } }, 300); }
 
   /* ---------- 플레이리스트 끌어서 순서 바꾸기 (Spotify는 보관함 순서를 못 바꾸므로 이 앱에만 저장) ---------- */
   let dragList = null;

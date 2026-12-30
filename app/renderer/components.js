@@ -123,6 +123,8 @@
   }
   const OFF = '재생할 수 없어요';
   const songs = (n) => (n == null ? '' : `곡 ${n}개`);
+  // 목록의 곡 수. 덜 받았으면 받은 수를 전체처럼 보여 주지 않는다. len: 곡 길이의 합
+  const total = (o, l, ts, len) => (!ts?.length ? songs(l.count) : o.parts?.[l.id] === 'cut' ? `${songs(ts.length)}까지 받았어요` : o.parts?.[l.id] ? [songs(l.count), '받는 중'].filter(Boolean).join(' · ') : songs(ts.length) + (len ? ' · ' + len : ''));
   function srcMark(o, big) {
     const y = ytm(o), other = (o.sources || []).find((x) => x !== (o.source || 'spotify'));
     const mark = y ? (big ? `<span class="yt-logo">${I.ytm}<span>YouTube Music</span></span>` : `<span class="yt-icon" title="YouTube Music">${I.ytm}</span>`)
@@ -325,7 +327,7 @@
     return panel(o, l.name, `${backBtn('to-lists', '플레이리스트 목록으로')}<h2 class="txt">${esc(l.name)}</h2>${listMark(y)}`, `
       <div class="p-body push" data-key="tracks-${esc(l.id)}">
         <div style="display:flex;align-items:center;gap:12px;padding:8px 8px 12px">${cover(l.cover, '플레이리스트 커버', '', 'width:56px;height:56px')}
-          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div class="title txt" style="font-size:16px"><span class="title-text">${esc(l.name)}</span></div><div class="cap txt">${y ? songs(ts?.length ?? l.count) + (ts?.length ? ' · ' + len : '') : `곡 ${Math.max(l.count, ts?.length || 0)}개${ts && ts.length >= l.count && ts.length ? ' · ' + len : ''}`}</div></div>
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div class="title txt" style="font-size:16px"><span class="title-text">${esc(l.name)}</span></div><div class="cap txt">${y ? total(o, l, ts, len) : `곡 ${Math.max(l.count, ts?.length || 0)}개${ts && ts.length >= l.count && ts.length ? ' · ' + len : ''}`}</div></div>
           ${l.own === false ? '' : `<button class="ib" data-act="track-add" aria-label="이 목록에 곡 추가" title="곡 추가">${I.newItem}</button>`}
           <button class="ib play" data-act="track-play" data-i="0" ${ts?.some((t) => !t.off) ? '' : 'disabled'} aria-label="이 플레이리스트 재생">${I.play}</button>
         </div>${!y && ts && ts.length > 1 ? segBar('곡 정렬', 'trackSort', o.settings.trackSort, TRACK_SORTS) : ''}${rows}</div>`);
@@ -540,7 +542,7 @@
     const html = `<div class="${b} left" style="${at(0)}"><p class="cap" style="margin:6px 8px 6px">플레이리스트</p><div class="pan-lists">${rows.map((p, i) => `
       <button class="mini-row${p.id === l.id ? ' ctr' : ''}" data-act="pan-list" data-id="${esc(p.id)}">${cover(p.cover, '플레이리스트 커버')}
         <span class="in" style="animation-delay:${Math.min(i, 7) * 35}ms"><span style="flex:1;${one};font-size:13px;font-weight:600">${esc(p.name)}</span><span style="font-size:11px;color:var(--text-3)">${p.count ?? ''}</span></span></button>`).join('')}${y && ytmNote(o) ? `<p class="cap" style="margin:8px">${ytmNote(o)}</p>` : ''}</div></div>
-    <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700"${!bar && o.toast ? ' role="status"' : ''}>${esc(!bar && o.toast ? o.toast.text : l.name)}</span><span class="cap">${songs(y && all.length ? all.length : l.count)}</span>${listMark(y)}</div>${chips}
+    <div class="${b} right" style="${at(1)}"><div class="mini-pan-head"><span style="flex:1;${one};font-size:13px;font-weight:700"${!bar && o.toast ? ' role="status"' : ''}>${esc(!bar && o.toast ? o.toast.text : l.name)}</span><span class="cap">${y ? total(o, l, all) : songs(l.count)}</span>${listMark(y)}</div>${chips}
       <div class="mini-wheel ${y ? 'no-chips' : 'has-chips'}" data-wheel data-key="${esc(l.id)}">${nowBlock}${shown.map(([t, i], k) => `${playing && k < 2 ? `<p class="cap pan-sec">${k ? restLabel : '지금 재생 중'}</p>` : part.head(i, 'cap pan-sec')}
         <button class="mini-row${isNow(t, i) ? ' ctr' : ''}${t.off ? ' is-disabled' : part.played(i) ? ' is-played' : ''}" ${t.off ? `disabled title="${OFF}" aria-label="${esc(t.title)} ${OFF}"` : `data-act="pan-song" data-i="${i}" aria-label="${esc(t.title)} 재생"`}>${cover(t.cover, '앨범 커버')}
           <span class="in" style="animation-delay:${Math.min(i, 7) * 30}ms"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">

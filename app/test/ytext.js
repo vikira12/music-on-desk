@@ -60,6 +60,10 @@ const tests = {
     const r = Object.fromEntries(app.got.filter((m) => m.t === 'reply').map((m) => [m.id, m]));
     assert.deepEqual([r[1].ok, r[1].data, r[2].data.length, r[3].ok], [true, { ok: true }, 3, true]); assert.ok(w.log.includes('seek 2') && w.log.some((x) => x.payload === 2));
   },
+  async '곡 목록은 앱이 바라면 한 묶음씩, 아니면 전처럼 한꺼번에 준다'() {
+    const b = browser(); b.tab(); await wait(20); const ask = async (args) => { b.app[0].postMessage({ id: 1, cmd: 'listTracks', args: { listId: 'PLwork', ...args } }); await wait(20); return b.last('reply').data; };
+    const one = await ask({ page: true }), two = await ask({ page: true, next: one.next }); assert.deepEqual([one.tracks.length, one.next, two.tracks.length, two.next], [100, 'T1', 38, null]); assert.equal((await ask({})).length, 138);
+  },
   async '계정 이름을 알려 주고, 로그인하지 않았으면 비운다'() {
     const ask = async (opts) => { const b = browser(); b.tab(opts); await wait(20); b.app[0].postMessage({ id: 1, cmd: 'account', args: {} }); await wait(20); return b.last('reply'); };
     assert.deepEqual((await ask()).data, { name: '하늘', handle: '@haneul', photo: 'https://yt3.ggpht.com/a' }); const out = await ask({ fetch: () => ({ actions: [] }) }); assert.deepEqual([out.ok, out.data], [true, null]);

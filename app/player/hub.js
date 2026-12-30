@@ -8,23 +8,24 @@ const ofYtm = (id) => typeof id === 'string' && id.startsWith('ytm:'); // YouTub
 
 class Hub extends EventEmitter {
   // main: SpotifyPlayer, NoSpotify 또는 MockPlayer, ytm: YtMusicPlayer, commands: 화면에서 부를 수 있는 메서드 이름
-  // opts: preferred(기본 앱: 'spotify' 또는 'ytmusic'), open(YouTube Music을 여는 함수)
+  // opts: preferred(기본 앱: 'spotify' 또는 'ytmusic'), open(YouTube Music을 여는 함수), begin(시험용: YouTube Music이 재생을 시작하기를 기다리는 ms)
   constructor(main, ytm, commands, opts = {}) {
     super();
-    Object.assign(this, { main, ytm, preferred: opts.preferred, manual: false, was: { main: false, ytm: false }, had: { main: false, ytm: false }, rest: 0, open: opts.open });
+    Object.assign(this, { main, ytm, preferred: opts.preferred, manual: false, was: { main: false, ytm: false }, had: { main: false, ytm: false }, rest: 0, open: opts.open, begin: opts.begin || 5000, trying: null, asked: null, given: null }); // trying: 시작하기를 기다리는 곡, asked: 기다리지 않고 틀라고만 한 곡, given: 그만둔 곡
     this.cur = this.home;
     for (const c of commands) {
       if (c in this) continue; // source처럼 여기서 직접 하는 명령
-      if (PLAYBACK.includes(c)) this[c] = (...a) => this[this.cur][c](...a);
+      if (PLAYBACK.includes(c)) this[c] = (...a) => { if (this.cur === 'ytm') this.asked = this.given = null; return this[this.cur][c](...a); };
       else if (SPOTIFY_ONLY.includes(c)) this[c] = (...a) => (this.cur === 'ytm' ? this.ytm : this.main)[c](...a); // YouTube Music 쪽은 확장이 있을 때 셔플·반복·음량만 되고, 나머지는 '쓸 수 없어요'라고 알려 준다
       else if (LISTS.includes(c)) this[c] = (...a) => (this.listsFrom === 'ytmusic' ? this.ytm : this.main)[c](...a);
       else if (c === 'playlistTracks') this[c] = (id, ...a) => (ofYtm(id) ? this.ytm : this.main)[c](id, ...a);
-      else if (c === 'playList') this[c] = (id, ...a) => { ofYtm(id) ? this.toYtm() : this.toSpotify(); return (ofYtm(id) ? this.ytm : this.main)[c](id, ...a); };
+      else if (c === 'playList') this[c] = (id, ...a) => { if (ofYtm(id)) return this.startYtm(id, ...a); this.toSpotify(); return this.main[c](id, ...a); };
       else if (STARTS.includes(c)) this[c] = (...a) => { this.toSpotify(); return this.main[c](...a); };
       else this[c] = (...a) => this.main[c](...a);
     }
     main.on('state', () => this.changed());
-    ytm.on('state', () => this.changed());
+    ytm.on('state', () => { this.changed(); this.late(); });
+    ytm.on('tracks', (x) => this.emit('tracks', x)); // 받는 중인 플레이리스트의 곡
   }
   // 둘 다 쉴 때 보여 줄 곳. Client ID가 없으면 Spotify를 쓸 수 없으므로 YouTube Music
   get home() { return this.preferred === 'ytmusic' || this.main.state().status === 'off' ? 'ytm' : 'main'; }
@@ -85,13 +86,53 @@ class Hub extends EventEmitter {
   }
   // 이 앱에서 Spotify 곡을 틀면 두 곳에서 한꺼번에 소리가 나지 않게 YouTube Music을 멈춘다
   toSpotify() {
-    try { this.ytm.pause(); } catch (e) { console.error('YouTube Music 멈춤', e.message); }
+    const late = this.trying || (this.asked && Date.now() < this.asked.until && !(this.ytm.playing && this.ytm.state().track?.id === this.asked.track) ? this.asked : null);
+    this.trying = this.asked = null;
+    if (late) this.giveUp(late.track); // 틀라고 했지만 아직 시작하지 않은 곡도 그만둔다
+    else try { this.ytm.pause(); } catch (e) { console.error('YouTube Music 멈춤', e.message); }
     if (this.cur !== 'main') this.source('spotify');
   }
-  // 반대로 YouTube Music 곡을 틀면 Spotify를 멈춘다
-  toYtm() {
-    if (this.mainOn(this.main.state())) Promise.resolve().then(() => this.main.toggle()).catch((e) => console.error('Spotify 멈춤', e.message));
-    if (this.cur !== 'ytm') this.source('ytmusic');
+  // 반대로 YouTube Music 곡을 틀면 Spotify를 멈춘다. 못 틀면 둘 다 조용해지지 않게, 재생이 시작된 것을 보고 나서 멈춘다.
+  // 실패하면 YouTube Music을 멈춘다(늦게 시작해 두 소리가 겹치지 않게). Spotify를 듣던 중이 아니면 듣던 곡을 그대로 둔다
+  async startYtm(id, index, posMs, trackId, setId) {
+    const { cur, manual } = this, me = this.trying = { track: null }, mine = () => this.trying === me;
+    const play = () => this.ytm.playList(id, index, posMs, trackId, setId, (track) => { if (mine()) me.track = track; return mine(); });
+    this.asked = this.given = null;
+    if (cur !== 'ytm') this.source('ytmusic');
+    try {
+      if (!this.mainOn(this.main.state())) {
+        try { await play(); if (mine()) this.asked = { track: me.track, until: Date.now() + this.begin }; } catch (e) { if (mine()) throw e; }
+        return;
+      }
+      const was = { on: this.ytm.playing, id: this.ytm.state().track?.id };
+      try {
+        await play();
+        await this.began(mine, was, me.track);
+      } catch (e) {
+        if (!mine()) return; // 그새 다른 곡을 틀었다
+        this.giveUp(me.track);
+        if (cur !== 'ytm' && this.cur === 'ytm') { Object.assign(this, { cur, manual }); this.emit('state', this.state()); }
+        throw e;
+      }
+      if (mine() && this.mainOn(this.main.state())) Promise.resolve().then(() => this.main.toggle()).catch((e) => console.error('Spotify 멈춤', e.message));
+    } finally { if (mine()) this.trying = null; }
+  }
+  // 틀라고 한 곡을 그만둔다. 멈추라고 한 뒤에 늦게 시작될 수 있어 잠시 지켜보다 한 번 더 멈춘다
+  giveUp(track) { this.given = track && { track, until: Date.now() + this.begin * 3 }; this.ytm.halt(); }
+  late() {
+    const g = this.given;
+    if (!g || !this.ytm.playing || this.ytm.state().track?.id !== g.track) return;
+    this.given = null;
+    if (Date.now() < g.until) this.ytm.halt();
+  }
+  // YouTube Music이 새 곡을 재생하기 시작할 때까지 기다린다. was: 누르기 전의 상태
+  began(mine, was, trackId) {
+    return new Promise((ok, no) => {
+      const end = (f, x) => { clearTimeout(t); this.ytm.off('state', look); f(x); };
+      const look = () => { const now = this.ytm.state().track?.id; if (!mine() || (this.ytm.playing && (!was.on || now !== was.id || now === trackId))) end(ok); };
+      const t = setTimeout(() => end(no, new Error('!YouTube Music에서 재생하지 못했어요')), this.begin);
+      this.ytm.on('state', look); look();
+    });
   }
 }
 module.exports = { Hub };

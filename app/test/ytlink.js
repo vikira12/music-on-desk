@@ -82,6 +82,11 @@ const tests = {
     x.c.answer = (m) => x.say({ t: 'reply', id: m.id, ok: false, error: 'shape: gridRenderer' });
     await assert.rejects(h.link.request('lists'), /^Error: !YouTube Music이 바뀌어 목록을 읽지 못해요$/);
   },
+  async '브라우저를 정해 시키면 그 브라우저에만 묻고, 끊겼으면 바로 알린다'() {
+    const h = await make({ timeout: 5000 }); live.add(h.link); const x = await join(h.at); await until(() => h.link.status === 'ok', 'hello'); const c = h.link.cur, y = await join(h.at); await until(() => [...h.link.conns].filter((k) => k.ok).length === 2, '둘째'); y.say({ t: 'state', track: T, playing: true, positionMs: 0 }); await until(() => h.link.cur !== c, '옮겨 감');
+    x.c.answer = (m) => x.say({ t: 'reply', id: m.id, ok: true, data: 'x' }); assert.equal(await h.link.request('listTracks', { next: 'A' }, c), 'x'); assert.equal(y.got.length, 0);
+    x.c.destroy(); await until(() => h.link.conns.size === 1, '끊김'); const t0 = Date.now(); await assert.rejects(h.link.request('listTracks', { next: 'A' }, c), /응답하지 않아요/); assert.ok(Date.now() - t0 < 1000);
+  },
   async '로그인하지 않았으면 그렇다고 알린다'() { const h = await make(); live.add(h.link); const x = await join(h.at); await until(() => h.link.status === 'ok', 'hello'); x.c.answer = (m) => x.say({ t: 'reply', id: m.id, ok: false, error: 'login' }); await assert.rejects(h.link.request('lists'), /^Error: !YouTube Music에 로그인하면 플레이리스트가 보여요$/); },
   '재생할 수 없는 곡과 플레이리스트 안의 자리를 함께 받는다'() { const t = (x) => track({ id: 'a', title: 'b', ...x }); assert.deepEqual([t({ off: true, set: 'S1' }).off, t({ off: true, set: 'S1' }).set, 'off' in t({ off: 1 }), 'set' in t({ set: 5 })], [true, 'S1', false, false]); },
   async '브라우저의 번호는 붙어 있는 동안만 안다'() {
@@ -93,6 +98,7 @@ const tests = {
     const x = await join(h.at); await until(() => h.link.status === 'ok', 'hello');
     await assert.rejects(h.link.request('lists'), /!YouTube Music이 응답하지 않아요/);
     const long = h.link.request('listTracks', { listId: 'PL' }); setTimeout(() => x.say({ t: 'reply', id: x.got.at(-1).id, ok: true, data: [1] }), 200); assert.deepEqual(await long, [1], '긴 플레이리스트는 더 오래 기다린다');
+    const t0 = Date.now(); await assert.rejects(h.link.request('listTracks', { listId: 'PL', next: 'A' }), /응답하지 않아요/); assert.ok(Date.now() - t0 < 300, '이어받는 한 묶음은 오래 기다리지 않는다');
     const p = h.link.request('lists'); x.c.destroy(); await assert.rejects(p, /!YouTube Music이 응답하지 않아요/);
   },
   async '끊기면 곡을 지우고, 다시 붙으면 이어진다'() {

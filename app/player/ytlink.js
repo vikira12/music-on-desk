@@ -127,12 +127,11 @@ class YtLink extends EventEmitter {
     if (!this.stopped && this.artUrl === url) this.emit('thumb', { key: `${s.app}\n${s.title}\n${s.artist}`, b64: buf ? buf.toString('base64') : '' });
   }
 
-  // 확장에 시키고 대답을 기다린다
-  request(cmd, args = {}) {
-    const c = this.cur;
-    if (!c) return Promise.reject(new Error(SILENT));
+  // 확장에 시키고 대답을 기다린다. c: 시킬 브라우저. 나누어 받는 것은 처음 받던 곳에서 이어받아야 한다
+  request(cmd, args = {}, c = this.cur) {
+    if (!c || !this.conns.has(c)) return Promise.reject(new Error(SILENT));
     return new Promise((ok, no) => {
-      const id = ++this.seq, t = setTimeout(() => { this.asks.delete(id); no(new Error(SILENT)); }, this.timeout * (cmd === 'listTracks' ? 6 : 1)); // 긴 플레이리스트는 100곡씩 이어받는다
+      const id = ++this.seq, t = setTimeout(() => { this.asks.delete(id); no(new Error(SILENT)); }, this.timeout * (cmd === 'listTracks' && !args.next ? 6 : 1)); // 옛 확장은 긴 플레이리스트를 한꺼번에 준다
       this.asks.set(id, { c, cmd, ok, no, t });
       c.sock.write(encode({ id, cmd, args }));
     });

@@ -74,13 +74,19 @@ function musicOnDeskAdapter(win, { kick = 700, settle = 100 } = {}) {
       return [{ id: id.slice(2), name: text(c.title), count: n ? Number(n.replace(/\D/g, '')) : null, cover: picture(c.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail), liked: id === 'VLLM' }];
     });
   }
-  async function listTracks(listId) {
-    return (await all('VL' + listId, ['musicPlaylistShelfRenderer', 'musicPlaylistShelfContinuation'])).flatMap((i) => {
-      const r = i.musicResponsiveListItemRenderer, id = r?.playlistItemData?.videoId, col = (k) => text(r.flexColumns?.[k]?.musicResponsiveListItemFlexColumnRenderer?.text);
-      if (!id) return [];
-      const set = r.playlistItemData.playlistSetVideoId, off = /GREY_OUT/.test(r.musicItemRendererDisplayPolicy || ''); // off: 재생할 수 없는 곡
-      return [{ ...(set && { set }), ...(off && { off }), id, title: col(0), artist: col(1), durationMs: ms(text(r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text)), cover: picture(r.thumbnail?.musicThumbnailRenderer?.thumbnail) }];
-    });
+  const SHELF = ['musicPlaylistShelfRenderer', 'musicPlaylistShelfContinuation'];
+  const songs = (items) => items.flatMap((i) => {
+    const r = i.musicResponsiveListItemRenderer, id = r?.playlistItemData?.videoId, col = (k) => text(r.flexColumns?.[k]?.musicResponsiveListItemFlexColumnRenderer?.text);
+    if (!id) return [];
+    const set = r.playlistItemData.playlistSetVideoId, off = /GREY_OUT/.test(r.musicItemRendererDisplayPolicy || ''); // off: 재생할 수 없는 곡
+    return [{ ...(set && { set }), ...(off && { off }), id, title: col(0), artist: col(1), durationMs: ms(text(r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text)), cover: picture(r.thumbnail?.musicThumbnailRenderer?.thumbnail) }];
+  });
+  const listTracks = async (listId) => songs(await all('VL' + listId, SHELF));
+  // 한 묶음(100곡쯤)만 준다. next: 앞에서 받은 다음 표시. 없으면 처음부터
+  async function listPage(listId, next) {
+    const c = chunk(await browse(next ? { continuation: next } : { browseId: 'VL' + listId }), SHELF);
+    if (!c && !next) throw new Error('shape: ' + SHELF[0]);
+    return { tracks: songs(c?.items || []), next: c?.next || null }; // 끝없는 라디오는 어느 순간 빈 응답이 온다
   }
 
   // 지금 로그인한 계정의 이름과 사진. 로그인하지 않았으면 null
@@ -136,7 +142,7 @@ function musicOnDeskAdapter(win, { kick = 700, settle = 100 } = {}) {
   }
   // 지켜보는 대상. 새로 만들어졌는지 알아볼 때 쓴다
   const targets = () => [player(), queueEl(), store(), $('video')];
-  return { can, targets, state, queue, lists, listTracks, account, playQueue, playList, shuffle, repeat, volume, mute, subscribe,
+  return { can, targets, state, queue, lists, listTracks, listPage, account, playQueue, playList, shuffle, repeat, volume, mute, subscribe,
     play: () => player().playVideo(), pause, seek: (to) => player().seekTo(to / 1000, true),
     next: () => $('.next-button.ytmusic-player-bar').click(), prev: () => $('.previous-button.ytmusic-player-bar').click() };
 }

@@ -44,6 +44,11 @@ const tests = {
     assert.deepEqual([t[0].id, t[0].title, t[0].artist, t[0].durationMs, t[136].id], ['v0', '곡 0', '하늘정원', 198000, 'v136']);
     assert.deepEqual(w.asked, [['/browse', { browseId: 'VLPLwork' }], ['/browse', { continuation: 'T1' }]]);
   },
+  async '곡 목록을 한 묶음씩 준다'() {
+    const w = page(), a = createAdapter(w), one = await a.listPage('PLwork'); assert.deepEqual([one.tracks.length, one.tracks[0].id, one.next, w.asked.length], [100, 'v0', 'T1', 1]);
+    const two = await a.listPage('PLwork', one.next); assert.deepEqual([two.tracks.length, two.tracks[0].id, two.next], [38, 'v100', null]); assert.deepEqual(w.asked[1], ['/browse', { continuation: 'T1' }]);
+    const end = createAdapter(page({ fetch: () => ({ responseContext: {} }) })); assert.deepEqual(await end.listPage('RDx', 'T'), { tracks: [], next: null }, '라디오의 끝'); await assert.rejects(end.listPage('RDx'), /shape/);
+  },
   async '로그인하지 않았으면 그렇다고 알린다'() { const w = page({ loggedIn: false }); await assert.rejects(createAdapter(w).lists(), /^Error: login/); assert.equal(w.asked.length, 0); },
   async '같은 이어받기 표시가 거듭 와도 멈춘다'() {
     const w = page({ fetch: () => ({ onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [row(1), more('SAME')] } }] }) });
