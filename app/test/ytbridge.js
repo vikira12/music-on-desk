@@ -5,7 +5,7 @@ const { YtBridge } = require('../player/ytbridge');
 const { YtMusicPlayer } = require('../player/ytmusic');
 const { Hub } = require('../player/hub');
 
-const CAN = { queue: true, playQueue: true, lists: true, playList: true, shuffle: true, repeat: true };
+const CAN = { queue: true, playQueue: true, lists: true, playList: true, shuffle: true, repeat: true, volume: true };
 class Back extends EventEmitter { sent = []; start() {} stop() { this.stopped = true; } send(...a) { this.sent.push(a[0]); } setAnyChrome(v) { this.any = v; } }
 class Link extends Back {
   status = 'none'; can = {}; items = []; index = -1; asked = []; answers = {};
@@ -121,6 +121,16 @@ const tests = {
     say(); assert.deepEqual(get().slice(0, 2), [true, 'all'], '방금 누른 것은 옛 상태가 되돌리지 않는다'); say({ shuffle: true, repeat: 'all' }); say({ repeat: 'one' }); assert.deepEqual(get().slice(0, 2), [false, 'one'], '확인된 뒤에는 YouTube Music에서 바꾼 것을 따른다');
     h.link.up({ queue: true, playQueue: true, lists: true, playList: true }); assert.deepEqual(get().slice(2), [false, false], '옛 확장'); assert.throws(() => h.y.shuffle(true), /쓸 수 없어요/); assert.throws(() => h.y.repeat('all'), /쓸 수 없어요/);
     h.link.down(); h.back.emit('state', sess(FIREFOX)); assert.deepEqual(get(), [false, 'off', false, false]);
+  },
+  '음량은 확장이 할 수 있을 때만, 바꾸면 바로 바뀐 모양'() {
+    const h = make(), get = () => { const s = h.y.state(); return [s.volume, s.muted]; }, say = (x) => h.link.emit('state', sess('extension', { id: 'b', volume: 31, muted: false, ...x }));
+    queued(h); say(); assert.deepEqual([get(), h.y.state().can.volume], [[31, false], true]);
+    h.y.volume(60.4); assert.deepEqual([get(), h.link.sent], [[60, false], ['volume']]); say(); assert.deepEqual(get(), [60, false], '방금 바꾼 것은 옛 상태가 되돌리지 않는다');
+    say({ volume: 60 }); say({ volume: 20 }); assert.deepEqual(get(), [20, false], '확인된 뒤에는 YouTube Music에서 바꾼 것을 따른다');
+    h.y.mute(true); assert.deepEqual(get(), [20, true]); h.y.mute(false); assert.deepEqual(get(), [20, false]);
+    h.y.volume(0); assert.deepEqual(get(), [20, true], '0은 음소거. 전의 음량은 남는다'); say({ volume: 20, muted: true }); h.y.volume(500); assert.deepEqual(get(), [100, false]);
+    h.link.up({ ...CAN, volume: false }); assert.equal(h.y.state().can.volume, false, '옛 확장'); assert.throws(() => h.y.volume(5), /쓸 수 없어요/); assert.throws(() => h.y.mute(true), /쓸 수 없어요/);
+    h.link.down(); assert.deepEqual(get(), [0, false]);
   },
   async '위치를 옮긴 직후 셔플을 눌러도 옮긴 위치가 유지된다'() {
     const h = make(); queued(h); h.y.seek(90000); await new Promise((r) => setTimeout(r, 300)); h.y.shuffle(true); h.link.emit('state', sess('extension', { id: 'b', pos: 500 }));

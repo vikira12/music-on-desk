@@ -67,7 +67,7 @@ const sess = (x) => ({ app: 'Chrome._crx_cinhimbnkkghhklpknlkffjgod', status: 'P
     let s = y.state();
     assert.ok(y.present && y.playing && s.source === 'ytmusic' && s.status === 'ready' && s.track.title === '밤 산책' && s.track.durationMs === 200000);
     assert.ok(Math.abs(s.progressMs - 13000) < 300, '위치를 잰 때부터 흐른 시간을 더한다: ' + s.progressMs);
-    assert.deepEqual(s.can, { lists: false, queue: false, shuffle: false, repeat: false, next: true, prev: true, seek: true });
+    assert.deepEqual(s.can, { lists: false, queue: false, shuffle: false, repeat: false, volume: false, next: true, prev: true, seek: true });
     br.emit('thumb', { key: 'k', b64: 'QUJD' });
     assert.ok(y.state().track.cover === 'data:image/jpeg;base64,QUJD' && y.state().track.colors[0] === '#111111', '커버와 색');
     // 곡이 바뀌어도 새 커버가 오기 전에는 보이던 커버를 둔다

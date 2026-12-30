@@ -5,7 +5,8 @@ function musicOnDeskPage(win, make) {
     account: () => a.account(), lists: () => a.lists(), listTracks: (x) => a.listTracks(String(x.listId)),
     playQueue: (x) => a.playQueue({ index: Number(x.index), trackId: String(x.trackId) }), playList: (x) => a.playList({ listId: String(x.listId), trackId: String(x.trackId), ...(x.setId && { setId: String(x.setId) }) }),
     play: () => a.play(), pause: () => a.pause(), next: () => a.next(), prev: () => a.prev(), seek: (x) => a.seek(Number(x.ms)),
-    shuffle: (x) => a.shuffle(x.on === true), repeat: (x) => a.repeat(String(x.mode))
+    shuffle: (x) => a.shuffle(x.on === true), repeat: (x) => a.repeat(String(x.mode)),
+    volume: (x) => a.volume(Number(x.value)), mute: (x) => a.mute(x.on === true)
   }));
   let can = '', queue = '', last = null, off = null, at = [];
   const safe = (f, or) => { try { return f(); } catch { return or; } };
@@ -14,7 +15,7 @@ function musicOnDeskPage(win, make) {
     const c = a.can(), q = safe(a.queue, { index: -1, items: [] }), s = safe(a.state, { track: null, playing: false, positionMs: 0 }), cj = JSON.stringify(c), qj = JSON.stringify(q), now = Date.now();
     if (all || cj !== can) { can = cj; say({ t: 'can', can: c }); }
     if (all || qj !== queue) { queue = qj; say({ t: 'queue', ...q }); }
-    const key = JSON.stringify([s.track, s.playing, s.shuffle, s.repeat]), guess = last ? last.pos + (s.playing ? now - last.now : 0) : 0;
+    const key = JSON.stringify([s.track, s.playing, s.shuffle, s.repeat, s.volume, s.muted]), guess = last ? last.pos + (s.playing ? now - last.now : 0) : 0;
     if (all || !last || key !== last.key || Math.abs(s.positionMs - guess) > 1000) { last = { key, pos: s.positionMs, now }; say({ t: 'state', ...s }); }
   }
   // 플레이어나 대기열이 늦게 생기거나 새로 만들어지면 다시 지켜본다

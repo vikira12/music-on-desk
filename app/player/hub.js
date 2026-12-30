@@ -16,7 +16,7 @@ class Hub extends EventEmitter {
     for (const c of commands) {
       if (c in this) continue; // source처럼 여기서 직접 하는 명령
       if (PLAYBACK.includes(c)) this[c] = (...a) => this[this.cur][c](...a);
-      else if (SPOTIFY_ONLY.includes(c)) this[c] = (...a) => (this.cur === 'ytm' ? this.ytm : this.main)[c](...a); // YouTube Music 쪽은 확장이 있을 때 셔플·반복만 되고, 나머지는 '쓸 수 없어요'라고 알려 준다
+      else if (SPOTIFY_ONLY.includes(c)) this[c] = (...a) => (this.cur === 'ytm' ? this.ytm : this.main)[c](...a); // YouTube Music 쪽은 확장이 있을 때 셔플·반복·음량만 되고, 나머지는 '쓸 수 없어요'라고 알려 준다
       else if (LISTS.includes(c)) this[c] = (...a) => (this.listsFrom === 'ytmusic' ? this.ytm : this.main)[c](...a);
       else if (c === 'playlistTracks') this[c] = (id, ...a) => (ofYtm(id) ? this.ytm : this.main)[c](id, ...a);
       else if (c === 'playList') this[c] = (id, ...a) => { ofYtm(id) ? this.toYtm() : this.toSpotify(); return (ofYtm(id) ? this.ytm : this.main)[c](id, ...a); };

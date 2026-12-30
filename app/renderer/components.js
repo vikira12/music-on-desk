@@ -232,18 +232,18 @@
           ${y && !o.can?.repeat ? gap : `<button class="ib md${rep !== 'off' ? ' on' : ''}" data-act="repeat" aria-label="${rep === 'one' ? '한 곡 반복' : rep === 'all' ? '전체 반복' : '반복 꺼짐'}" title="반복">${rep === 'one' ? I.repeatOne : I.repeat}</button>`}
         </div>`;
     }
-    const vol = o.muted ? 0 : o.volume;
-    // YouTube Music을 듣는 중: 음량·좋아요는 YouTube Music 앱에서 한다. 플레이리스트는 확장이 있을 때 YouTube Music 것만 둔다. Spotify의 플레이리스트와 검색은 Spotify로 바꾸면 보인다
+    const vol = o.muted ? 0 : o.volume, volBar = `<div class="vol">
+          <button class="ib sm" data-act="mute" aria-label="${o.muted ? '음소거 해제' : '음소거'}" title="음량">${o.muted ? I.muted : I.volume}</button>
+          <div class="track-bar" data-slide="volume" role="slider" aria-label="음량" aria-valuenow="${vol}"><i data-fill style="width:${vol}%"></i><b data-knob style="left:${vol}%"></b></div>
+        </div>`;
+    // YouTube Music을 듣는 중: 좋아요는 YouTube Music 앱에서 한다. 음량은 확장이 있을 때만 둔다. 플레이리스트는 확장이 있을 때 YouTube Music 것만 둔다. Spotify의 플레이리스트와 검색은 Spotify로 바꾸면 보인다
     const foot = m || !t || o.status === 'loading' ? '' : ytm(o) ? `
       <div class="foot">
-        <span class="cap txt" style="flex:1;min-width:0">음량·좋아요는 YouTube Music 앱에서</span>
+        ${o.can?.volume ? volBar : '<span class="cap txt" style="flex:1;min-width:0">음량·좋아요는 YouTube Music 앱에서</span>'}
         ${ytLists(o) ? `<button class="ib sm" data-act="nav" data-to="lists" aria-label="YouTube Music 플레이리스트" title="YouTube Music 플레이리스트">${I.library}</button>` : ''}
       </div>` : `
       <div class="foot">
-        <div class="vol">
-          <button class="ib sm" data-act="mute" aria-label="${o.muted ? '음소거 해제' : '음소거'}" title="음량">${o.muted ? I.muted : I.volume}</button>
-          <div class="track-bar" data-slide="volume" role="slider" aria-label="음량" aria-valuenow="${vol}"><i data-fill style="width:${vol}%"></i><b data-knob style="left:${vol}%"></b></div>
-        </div>
+        ${volBar}
         <button class="ib sm" data-act="nav" data-to="lists" aria-label="내 플레이리스트" title="내 플레이리스트">${I.library}</button>
         <button class="ib sm" data-act="add-current" aria-label="플레이리스트에 담기" title="플레이리스트에 담기">${I.addList}</button>
         <button class="ib sm" data-act="nav" data-to="search" aria-label="검색" title="검색">${I.search}</button>

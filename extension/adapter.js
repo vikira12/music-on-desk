@@ -36,8 +36,9 @@ function musicOnDeskAdapter(win, { kick = 700, settle = 100 } = {}) {
     return { index: items.findIndex((t) => t.at === now), items };
   }
   const MODES = [['off', 'NONE'], ['all', 'ALL'], ['one', 'ONE']], shuffleBtn = () => $('ytmusic-player-bar .shuffle');
+  const sound = () => store()?.getState?.()?.player, slider = () => $('#volume-slider'), muteBtn = () => $('ytmusic-player-bar .volume'); // 화면에 보이는 음량. 플레이어의 getVolume은 이 값을 환산한 것이라 다르다
   function state() {
-    const p = player(), v = p?.getVideoData?.(), q = rawQueue(), modes = { shuffle: q?.shuffleEnabled === true, repeat: MODES.find((m) => m[1] === q?.repeatMode)?.[0] || 'off' };
+    const p = player(), v = p?.getVideoData?.(), q = rawQueue(), modes = { shuffle: q?.shuffleEnabled === true, repeat: MODES.find((m) => m[1] === q?.repeatMode)?.[0] || 'off', volume: Math.round(sound()?.volume) || 0, muted: sound()?.muted === true };
     if (!v?.video_id) return { track: null, playing: false, positionMs: 0, ...modes };
     const at = q ? locate(q, v.video_id) : -1;
     const t = at >= 0 ? track(panel(q.items[at]), true) : { id: v.video_id, title: v.title || '', artist: v.author || '', durationMs: 0, cover: null };
@@ -113,10 +114,15 @@ function musicOnDeskAdapter(win, { kick = 700, settle = 100 } = {}) {
   function shuffle(on) { if ((rawQueue()?.shuffleEnabled === true) !== on) shuffleBtn().click(); }
   function repeat(mode) { const m = MODES.find((x) => x[0] === mode); if (!m) throw new Error('모르는 반복: ' + mode); queueEl().dispatch({ type: 'SET_REPEAT', payload: m[1] }); }
 
+  // 막대를 움직인 것처럼 해야 화면과 소리가 함께 바뀐다. 0이면 페이지가 음소거로 바꾸고 전의 음량을 기억한다
+  function volume(v) { if (!Number.isFinite(v)) throw new Error('모르는 음량: ' + v); const s = slider(); s.value = Math.max(0, Math.min(100, Math.round(v))); s.dispatchEvent(new Event('change', { bubbles: true })); }
+  function mute(on) { if ((sound()?.muted === true) !== on) muteBtn().click(); }
+
   function can() {
     const q = rawQueue();
     return { queue: !!rawQueue(), playQueue: !!rawQueue() && typeof queueEl().dispatch === 'function', lists: typeof app()?.networkManager?.fetch === 'function', playList: typeof app()?.handleNavigationEndpoint === 'function',
-      shuffle: typeof q?.shuffleEnabled === 'boolean' && !!shuffleBtn(), repeat: typeof q?.repeatMode === 'string' && typeof queueEl().dispatch === 'function' };
+      shuffle: typeof q?.shuffleEnabled === 'boolean' && !!shuffleBtn(), repeat: typeof q?.repeatMode === 'string' && typeof queueEl().dispatch === 'function',
+      volume: Number.isFinite(sound()?.volume) && !!slider() && !!muteBtn() };
   }
   // 곡·대기열·재생 상태가 바뀌면 알린다. 돌려주는 함수를 부르면 그만둔다
   function subscribe(fn) {
@@ -129,8 +135,8 @@ function musicOnDeskAdapter(win, { kick = 700, settle = 100 } = {}) {
     return () => { win.clearTimeout(t); if (typeof off === 'function') off(); p?.removeEventListener?.('onStateChange', hit); for (const e of events) v?.removeEventListener(e, hit); };
   }
   // 지켜보는 대상. 새로 만들어졌는지 알아볼 때 쓴다
-  const targets = () => [player(), queueEl(), $('video')];
-  return { can, targets, state, queue, lists, listTracks, account, playQueue, playList, shuffle, repeat, subscribe,
+  const targets = () => [player(), queueEl(), store(), $('video')];
+  return { can, targets, state, queue, lists, listTracks, account, playQueue, playList, shuffle, repeat, volume, mute, subscribe,
     play: () => player().playVideo(), pause, seek: (to) => player().seekTo(to / 1000, true),
     next: () => $('.next-button.ytmusic-player-bar').click(), prev: () => $('.previous-button.ytmusic-player-bar').click() };
 }

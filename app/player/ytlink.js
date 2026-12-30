@@ -8,7 +8,7 @@ const { encode, decoder, endpoint } = require('./frame');
 const { readArt } = require('./ytmpris');
 const { newer } = require('../versions');
 
-const PROTOCOL = 1, NONE = { queue: false, playQueue: false, lists: false, playList: false, shuffle: false, repeat: false };
+const PROTOCOL = 1, NONE = { queue: false, playQueue: false, lists: false, playList: false, shuffle: false, repeat: false, volume: false };
 const SILENT = '!YouTube Music이 응답하지 않아요', LOGIN = '!YouTube Music에 로그인하면 플레이리스트가 보여요';
 const str = (v, max = 300) => (typeof v === 'string' ? v.slice(0, max) : '');
 const num = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
@@ -95,7 +95,7 @@ class YtLink extends EventEmitter {
       if (m.track !== null && !t) return;
       c.at = Date.now(); c.playing = !!t && m.playing === true;
       c.sess = t && { app: 'extension', id: t.id, status: c.playing ? 'Playing' : 'Paused', title: t.title, artist: t.artist, album: '', pos: num(m.positionMs), end: t.durationMs, at: c.at, next: true, prev: true, seek: t.durationMs > 0, art: t.cover,
-        shuffle: m.shuffle === true, repeat: ['all', 'one'].includes(m.repeat) ? m.repeat : 'off' };
+        shuffle: m.shuffle === true, repeat: ['all', 'one'].includes(m.repeat) ? m.repeat : 'off', volume: Math.min(100, num(m.volume)), muted: m.muted === true };
       this.publish();
     } else if (m.t === 'queue' && Array.isArray(m.items)) {
       c.items = m.items.slice(0, 5000).flatMap((x) => { const t = track(x); return t && Number.isInteger(x.at) ? [{ ...t, at: x.at }] : []; });
@@ -137,10 +137,10 @@ class YtLink extends EventEmitter {
       c.sock.write(encode({ id, cmd, args }));
     });
   }
-  // cmd: play, pause, next, prev, seek(ms), shuffle(켤지), repeat('off'·'all'·'one'). 화면은 이미 바뀌었으므로 기다리지 않는다
+  // cmd: play, pause, next, prev, seek(ms), shuffle(켤지), repeat('off'·'all'·'one'), volume(0~100), mute(끌지). 화면은 이미 바뀌었으므로 기다리지 않는다
   send(cmd, arg) {
     if (!this.cur) throw new Error('!YouTube Music이 켜져 있지 않아요');
-    this.request(cmd, cmd === 'seek' ? { ms: Math.max(0, Math.round(arg)) } : cmd === 'shuffle' ? { on: !!arg } : cmd === 'repeat' ? { mode: arg } : {}).catch((e) => console.error('YouTube Music 확장', cmd, e.message));
+    this.request(cmd, cmd === 'seek' ? { ms: Math.max(0, Math.round(arg)) } : cmd === 'shuffle' || cmd === 'mute' ? { on: !!arg } : cmd === 'repeat' ? { mode: arg } : cmd === 'volume' ? { value: arg } : {}).catch((e) => console.error('YouTube Music 확장', cmd, e.message));
     clearTimeout(this.later); this.later = setTimeout(() => this.publish(), this.resync); // 듣지 않았으면 화면을 실제 상태로 되돌린다
   }
 }

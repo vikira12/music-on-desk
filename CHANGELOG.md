@@ -2,6 +2,12 @@
 
 누가 무엇을 만들었는지 함께 적습니다. 날짜는 한국 시간입니다.
 
+## 다음 버전
+
+2026-12-29 · [Heiji57](https://github.com/Heiji57)
+
+- YouTube Music에서도 큰 카드의 막대와 단축키로 **음량**을 바꾸고 음소거할 수 있습니다(Chrome 확장 필요). 음량은 YouTube Music 화면에 보이는 값과 같습니다.
+
 ## [1.1.0](https://github.com/vikira12/music-on-desk/releases/tag/v1.1.0)
 
 2026-12-30 · [vikira12](https://github.com/vikira12)

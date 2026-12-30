@@ -651,7 +651,7 @@ async function main() {
     await click('.p-head [data-act="back"]', 400);
     // ---- Chrome 확장이 붙어 있을 때: 다음 곡과 플레이리스트 (흉내 낸 확장) ----
     { const song = (id, at) => ({ id, title: '유튜브 ' + id, artist: '유튜브 가수', durationMs: 180000, cover: null, at }), asked = [], slow = { ms: 0 };
-      const ext = { can: { queue: true, playQueue: true, lists: true, playList: true, shuffle: true, repeat: true }, items: ['a', 'b', 'c', 'd'].map(song), index: 1, async request(cmd, args) { asked.push([cmd, args]); if (slow.ms) await wait(slow.ms); if (ext.fail && cmd === 'lists') throw new Error(ext.fail === true ? '!YouTube Music이 바뀌어 목록을 읽지 못해요' : ext.fail);
+      const ext = { can: { queue: true, playQueue: true, lists: true, playList: true, shuffle: true, repeat: true, volume: true }, items: ['a', 'b', 'c', 'd'].map(song), index: 1, async request(cmd, args) { asked.push([cmd, args]); if (slow.ms) await wait(slow.ms); if (ext.fail && cmd === 'lists') throw new Error(ext.fail === true ? '!YouTube Music이 바뀌어 목록을 읽지 못해요' : ext.fail);
         return { lists: [{ id: 'LM', name: '좋아요 표시한 음악', count: null, cover: null, liked: true }, { id: 'PL1', name: '유튜브 작업곡', count: 182, cover: null }], listTracks: [...['p', 'q', 'r'].map((c) => ({ ...song(c), set: 'S' + c })), { ...song('z'), off: true }, { ...song('p'), set: 'Sp2' }], playQueue: { ok: true } }[cmd] ?? null; } };
       const plain = y.bridge, moved = () => { y.rev++; y.emit('state', y.state()); };
       const names = () => js(`[...document.querySelectorAll('.pan-lists .mini-row .in > span:first-child')].map((e) => e.textContent)`), songs = () => js(`[...document.querySelectorAll('.mini-wheel [data-act="pan-song"]')].map((e) => e.getAttribute('aria-label').replace(' 재생', ''))`);
@@ -693,6 +693,23 @@ async function main() {
         for (let i = 0; i < 3; i++) { await click('.card [data-act="repeat"]', 150); labels.push(await js(`document.querySelector('.card [data-act="repeat"]').getAttribute('aria-label')`)); }
         ok('반복: 전체 → 한 곡 → 꺼짐', sent.slice(n).join() === 'repeat all,repeat one,repeat off' && labels.join() === '전체 반복,한 곡 반복,반복 꺼짐', sent.slice(n).join() + ' / ' + labels.join());
         p.set({ shuffle: was.shuffle, smart: was.smart, repeat: was.repeat }); await wait(200); }
+      { // 음량: Spotify와 같은 막대와 버튼
+        const see = () => js(`document.querySelector('.card .foot .vol')?.outerHTML ?? null`), was = p.state(), same = [], at = async (x) => { y.pin = null; y.feed(ys({ id: 'd', title: '유튜브 d', ...x })); await wait(200); };
+        for (const x of [{ volume: 31, muted: false }, { volume: 80, muted: true }]) { ctx.hub.source('ytmusic'); await at(x); const a = await see(); if (!x.muted) await shot('31-ytm-card-volume'); p.set(x); ctx.hub.source('spotify'); await wait(200); same.push(!!a && a === await see()); }
+        ok('큰 카드: 음량 막대가 Spotify와 똑같음', same.every(Boolean), same.join()); p.set({ volume: 64, muted: false }); ctx.hub.source('ytmusic'); await at({ volume: 31 });
+        const n = sent.length, now = () => sent.slice(n).join(), val = () => js(`document.querySelector('.card [data-slide="volume"]').getAttribute('aria-valuenow')`);
+        await click('.card [data-slide="volume"]'); const v = Number(now().split(' ')[1]); ok('YouTube Music 음량 막대', Math.abs(v - 50) <= 2 && Math.abs(Number(await val()) - v) <= 1, now() + ' / ' + await val());
+        await click('.card [data-act="mute"]'); const off = await val(); await click('.card [data-act="mute"]'); ok('YouTube Music 음소거와 해제', now().endsWith(',mute true,mute false') && off === '0' && Number(await val()) === Math.round(v), now() + ' / ' + off);
+        await at({ volume: 31 }); const m = sent.length; for (const k of ['volup', 'volup', 'voldown']) { app.emit('second-instance', {}, ['x', '--' + k]); await wait(300); }
+        ok('YouTube Music을 듣는 중 음량 단축키', sent.slice(m).join() === 'volume 35,volume 40,volume 35' && p.state().volume === 64 && (await text('.card .toast')).includes('음량 35%'), sent.slice(m).join() + ' / ' + p.state().volume + ' / ' + await text('.card .toast'));
+        { // 단축키를 누르고 있는 사이 다른 쪽으로 바뀌면 앞쪽 음량을 넘기지 않는다
+          const up = () => app.emit('second-instance', {}, ['x', '--volup']); await at({ volume: 20 }); p.set({ volume: 80, muted: false }); ctx.hub.source('spotify'); await wait(300);
+          const k = sent.length; up(); await wait(50); up(); ctx.hub.source('ytmusic'); up(); await wait(600);
+          ok('단축키를 누르는 사이 YouTube Music으로 바뀌면 그쪽 음량에서 다시 셈', sent.slice(k).join() === 'volume 25' && p.state().volume === 85, sent.slice(k).join() + ' / ' + p.state().volume); }
+        { // 음량을 모르는 옛 확장
+          const can = y.lists.can; y.lists.can = { ...can, volume: false }; app.emit('second-instance', {}, ['x', '--volup']); await wait(200);
+          ok('연결된 확장이 옛것이면 새로 고치라고 알림', (await text('.card .toast')).includes('Chrome 확장을 새로 고치면 음량을 바꿀 수 있어요'), await text('.card .toast')); y.lists.can = can; }
+        p.set({ volume: was.volume, muted: was.muted }); await at({}); await wait(1500); }
       await click('.card .foot [data-to="lists"]', 500);
       ok('목록 화면: YouTube Music 플레이리스트만, 편집·가져오기 없음', (await js(`[...document.querySelectorAll('[data-act="list-open"] .title-text')].map((e) => e.textContent).join()`)) === '지금 재생목록,좋아요 표시한 음악,유튜브 작업곡' && !(await has('[data-drag-id]')) && !(await has('[data-act="list-ask"]')) && !(await has('[data-to="imports"]')) && (await has('.p-head .yt-icon')));
       await shot('29-ytm-lists');

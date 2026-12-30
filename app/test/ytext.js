@@ -28,7 +28,7 @@ function browser() {
   startWorker(b.chrome, 30);
   // 탭 하나: 페이지 → content → worker
   b.tab = (opts) => {
-    const w = page(opts), bus = new EventTarget(), win = Object.assign(w, { location: { origin: 'https://music.youtube.com' }, setInterval: () => 0, addEventListener: (n, f) => bus.addEventListener(n, f), postMessage: (data, origin) => { assert.equal(origin, 'https://music.youtube.com'); queueMicrotask(() => bus.dispatchEvent(Object.assign(new Event('message'), { data: structuredClone(data), source: win, origin }))); } });
+    const w = page(opts), bus = new EventTarget(), win = Object.assign(w, { location: { origin: 'https://music.youtube.com' }, setInterval: (f) => { w.tick = f; return 0; }, addEventListener: (n, f) => bus.addEventListener(n, f), postMessage: (data, origin) => { assert.equal(origin, 'https://music.youtube.com'); queueMicrotask(() => bus.dispatchEvent(Object.assign(new Event('message'), { data: structuredClone(data), source: win, origin }))); } });
     const rt = { id: 'x', connect: () => { const [c, k] = pipe(); k.sender = { tab: { id: w.tabId = w.tabId || ++b.tabs } }; w.port = c; queueMicrotask(() => b.onConnect.fire(k)); return c; } };
     startContent(win, { runtime: rt }, 5); startPage(win, (x) => createAdapter(x, { settle: 1, kick: 1 }));
     w.poke = () => { for (const f of w.subs) f(); }; w.rt = rt; w.close = () => { rt.id = undefined; w.port.disconnect(); };
@@ -46,7 +46,7 @@ const tests = {
   },
   async '페이지를 열면 앱에 인사, 상태, 대기열을 보낸다'() {
     const b = browser(); b.tab(); await wait(20);
-    assert.deepEqual(b.last('hello'), { t: 'hello', protocol: 1, version: '1.2.3', code: CODE, can: { queue: true, playQueue: true, lists: true, playList: true, shuffle: true, repeat: true } });
+    assert.deepEqual(b.last('hello'), { t: 'hello', protocol: 1, version: '1.2.3', code: CODE, can: { queue: true, playQueue: true, lists: true, playList: true, shuffle: true, repeat: true, volume: true } });
     assert.deepEqual([b.last('state').track.id, b.last('state').playing, b.last('queue').index, b.last('queue').items.length], ['a', true, 0, 3]);
     assert.equal(b.app.at(-1).got[0].t, 'hello');
   },
@@ -69,6 +69,17 @@ const tests = {
     b.gone = true; b.app[0].postMessage({ id: 2, cmd: 'show', args: {} }); await wait(20); assert.deepEqual([b.last('reply').id, b.last('reply').ok], [2, false]);
   },
   async '플레이리스트를 틀 때 누른 자리를 넘긴다'() { const b = browser(), w = b.tab(); await wait(20); b.app[0].postMessage({ id: 1, cmd: 'playList', args: { listId: 'PL', trackId: 'v1', setId: 'S1' } }); await wait(20); assert.equal(w.log[0].watchEndpoint.playlistSetVideoId, 'S1'); },
+  async '음량과 음소거를 바꾸면 바로 알린다'() {
+    const b = browser(), w = b.tab(); await wait(20); assert.deepEqual([b.last('state').volume, b.last('state').muted], [31, false]);
+    b.app[0].postMessage({ id: 1, cmd: 'volume', args: { value: 45 } }); await wait(20); w.poke(); await wait(10); assert.deepEqual([b.last('state').volume, b.last('state').muted], [45, false]);
+    b.app[0].postMessage({ id: 2, cmd: 'mute', args: { on: true } }); await wait(20); w.poke(); await wait(10); assert.deepEqual([b.last('state').volume, b.last('state').muted, b.last('reply').ok], [45, true, true]);
+  },
+  async '대기열의 속이 늦게 생겨도 그때부터 바뀐 것을 알린다'() {
+    const b = browser(), w = b.tab({ late: true }); await wait(20); assert.equal(b.last('hello').can.volume, false);
+    w.ready(); w.tick(); await wait(20); assert.deepEqual([b.last('hello').can.volume, b.last('state').volume, w.subs.size], [true, 31, 1]);
+    w.st.player = { volume: 45, muted: false }; w.poke(); await wait(20); assert.equal(b.last('state').volume, 45);
+    w.tick(); assert.equal(w.subs.size, 1, '그대로면 다시 붙지 않는다');
+  },
   async '셔플과 반복을 바꾸면 바로 알린다'() {
     const b = browser(), w = b.tab(); await wait(20); assert.deepEqual([b.last('state').shuffle, b.last('state').repeat], [false, 'off']);
     b.app[0].postMessage({ id: 1, cmd: 'shuffle', args: { on: true } }); b.app[0].postMessage({ id: 2, cmd: 'repeat', args: { mode: 'one' } }); await wait(20); w.poke(); await wait(10);

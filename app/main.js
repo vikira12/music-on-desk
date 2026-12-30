@@ -284,21 +284,23 @@ function resetPosition() {
   showWindow();
 }
 
-// 단축키로 음량을 5씩 올리고 내린다(5의 배수에 맞춘다). 꾹 누르면 잇달아 들어오므로 화면은 바로 바꾸고, Spotify에는 0.22초에 한 번만 마지막 값을 보낸다
+// 단축키로 음량을 5씩 올리고 내린다(5의 배수에 맞춘다). 꾹 누르면 잇달아 들어오므로 화면은 바로 바꾸고, 플레이어에는 0.22초에 한 번만 마지막 값을 보낸다
 let vol = null;
 function nudgeVolume(dir) {
   const s = player.state();
   if (s.status !== 'ready' || !s.track) return;
-  if (s.source === 'ytmusic') return send('volume', null); // YouTube Music은 다른 앱에서 음량을 바꿀 수 없다
-  const from = vol ? vol.to : s.muted ? 0 : s.volume;
+  if (s.source === 'ytmusic' && !s.can.volume) return send('volume', null); // YouTube Music 음량은 확장이 있어야 바꿀 수 있다
+  const held = vol?.src === s.source ? vol : null; // 누르는 사이 Spotify와 YouTube Music이 바뀌면 새로 센다
+  const from = held ? held.to : s.muted ? 0 : s.volume;
   const to = Math.max(0, Math.min(100, dir > 0 ? Math.floor(from / 5) * 5 + 5 : Math.ceil(from / 5) * 5 - 5));
   send('volume', to);
-  if (vol) { vol.to = to; return; }
-  vol = { to };
+  if (held) { held.to = to; return; }
+  const mine = vol = { to, src: s.source }, done = () => { if (vol === mine) vol = null; };
   const flush = () => {
-    const v = vol.to;
+    if (player.state().source !== mine.src) return done(); // 남은 값을 다른 쪽에 보내지 않는다
+    const v = mine.to;
     Promise.resolve().then(() => player.volume(v)).catch((e) => console.error('volume', e.message));
-    setTimeout(() => { if (vol.to !== v) flush(); else vol = null; }, 220);
+    setTimeout(() => { if (mine.to !== v) flush(); else done(); }, 220);
   };
   flush();
 }

@@ -730,7 +730,7 @@
   // 단축키로 음량을 바꿨을 때: 소리 말고도 눈으로 알 수 있게 잠깐 보여 준다
   api.on('volume', (v) => {
     if (!S || !P.track) return;
-    if (v == null) return flash('YouTube Music 음량은 그 앱에서 바꿔요', null, 'muted');
+    if (v == null) return flash(P.link === 'ok' ? 'Chrome 확장을 새로 고치면 음량을 바꿀 수 있어요' : 'YouTube Music 음량은 그 앱에서 바꿔요', null, 'muted'); // 연결됐는데 음량을 모르면 옛 확장이다
     P.volume = v; P.muted = false;
     flash(`음량 ${v}%`, null, v ? 'volume' : 'muted');
   });
