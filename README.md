@@ -2,7 +2,7 @@
 
 바탕화면 위에 항상 떠 있는 작은 Spotify 플레이어입니다. 소리는 Spotify 앱이 내고, 이 앱은 리모컨 역할을 합니다. YouTube Music도 조종할 수 있습니다.
 
-![Windows](https://img.shields.io/badge/Windows-11-informational) ![Ubuntu](https://img.shields.io/badge/Ubuntu-시험_중-orange) ![Fedora](https://img.shields.io/badge/Fedora-시험_중-orange) ![macOS](https://img.shields.io/badge/macOS-시험_중-orange)
+![Windows](https://img.shields.io/badge/Windows-11-informational) ![Ubuntu](https://img.shields.io/badge/Ubuntu-24-informational) ![Fedora](https://img.shields.io/badge/Fedora-44-informational) ![macOS](https://img.shields.io/badge/macOS-시험_중-orange)
 
 ![문서 창 위에 떠 있는 초소형, 작은 바, 큰 카드](docs/hero.png)
 
@@ -36,8 +36,8 @@
 | 운영체제 | 파일 | 상태 |
 |---|---|---|
 | **Windows 11** | [`music-on-desk-…-windows-x64.zip`](https://github.com/vikira12/music-on-desk/releases/latest) | 사용 중 |
-| **Ubuntu** | [`music-on-desk-…-linux-x64.tar.gz`](https://github.com/vikira12/music-on-desk/releases/latest) | 시험 중 (Ubuntu 24 GNOME X11에서 써 봄) |
-| **Fedora** | [`music-on-desk-…-1.x86_64.rpm`](https://github.com/vikira12/music-on-desk/releases/latest) | 시험 중 (Fedora 44에서 써 봄, 45는 가상 화면에서 설치와 실행만 확인) |
+| **Ubuntu** | [`music-on-desk-…-linux-x64.tar.gz`](https://github.com/vikira12/music-on-desk/releases/latest) | 사용 중 (Ubuntu 24 GNOME X11) |
+| **Fedora** | [`music-on-desk-…-1.x86_64.rpm`](https://github.com/vikira12/music-on-desk/releases/latest) | 사용 중 (Fedora 44. 45는 가상 화면에서 설치와 실행만 확인) |
 | **Mac** (Apple 칩) | [`music-on-desk-…-mac-arm64.zip`](https://github.com/vikira12/music-on-desk/releases/latest) | 시험 중 (macOS 15·26·27에서 시험함. 실제 Spotify와 YouTube Music으로는 아직 써 보지 못함) |
 | **Mac** (Intel) | [`music-on-desk-…-mac-x64.zip`](https://github.com/vikira12/music-on-desk/releases/latest) | 시험 중 (macOS 26에서 켜기, 화면, 자동 업데이트만 확인) |
 
@@ -204,7 +204,7 @@ YouTube Music에서 곡을 틀면 music on desk가 그 곡을 보여 주고 조�
 - YouTube Music에서 회색으로 나오는 **재생할 수 없는 곡**은 여기서도 흐리게 보이고 눌리지 않습니다. 플레이리스트를 틀면 재생할 수 있는 첫 곡부터 나옵니다.
 - **플레이리스트를 불러오지 못하면** 몇 초 뒤 자동으로 다시 불러옵니다(세 번까지). 그동안 지금 재생목록은 그대로 쓸 수 있습니다.
 
-> **시험 중:** Fedora의 Chrome과 실제 YouTube Music에서 확장을 거쳐 재생되는 것을 확인했습니다. Windows에서는 실제 Chrome·Edge에 흉내 낸 페이지를 띄워 확인했고, 실제 YouTube Music으로는 아직 확인하지 못했습니다. 써 보고 되는지, 안 되는지 [이슈](https://github.com/vikira12/music-on-desk/issues)로 알려 주시면 고치겠습니다.
+> **Windows와 Mac은 시험 중:** Fedora의 Chrome에서는 실제 YouTube Music으로 확인했습니다. Windows와 Mac에서는 실제 Chrome·Edge에 흉내 낸 페이지를 띄워 확인했고, 실제 YouTube Music으로는 아직 확인하지 못했습니다. 써 보고 되는지, 안 되는지 [이슈](https://github.com/vikira12/music-on-desk/issues)로 알려 주시면 고치겠습니다.
 
 ### 기본 앱과 전환
 
@@ -215,7 +215,7 @@ YouTube Music에서 곡을 틀면 music on desk가 그 곡을 보여 주고 조�
 
 확장을 쓰지 않을 때 연결되는 조건은 [Windows](#windows)와 [Linux](#linux)에서 다릅니다.
 
-> **시험 중:** 만든 사람이 YouTube Music 구독이 없어, 확장 없이 쓰는 방식은 실제 YouTube Music으로 아직 확인하지 못했습니다. Windows는 흉내 낸 재생 상태로, Linux는 실제 Chrome·Firefox에 흉내 낸 페이지를 띄워 시험했습니다.
+> **참고:** 만든 사람이 YouTube Music 구독이 없어, 확장 없이 쓰는 방식은 실제 YouTube Music으로 아직 확인하지 못했습니다. Windows는 흉내 낸 재생 상태로, Linux는 실제 Chrome·Firefox에 흉내 낸 페이지를 띄워 시험했습니다.
 
 ### Windows
 

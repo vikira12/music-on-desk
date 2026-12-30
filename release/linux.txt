@@ -1,4 +1,4 @@
-music on desk - Linux(Ubuntu)용, 시험 중
+music on desk - Linux(Ubuntu)용
 
 [준비] Spotify를 조종하려면 Spotify Premium 계정과 Spotify 앱이 필요합니다.
    YouTube Music만 쓸 때는 1~2번을 건너뜁니다.

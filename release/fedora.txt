@@ -1,4 +1,4 @@
-music on desk - Fedora용(.rpm), 시험 중
+music on desk - Fedora용(.rpm)
 
 [설치] sudo dnf install ./music-on-desk-*.x86_64.rpm
 [새 버전] 앱이 스스로 받아 두고 다음에 켤 때 바뀝니다. 설정 맨 아래의 "업데이트"에서 바로 바꾸거나 끌 수 있습니다.
