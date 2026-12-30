@@ -303,7 +303,7 @@ npm test         # 자동 점검 (가짜 데이터와 흉내 서버만 사용)
 
 `./release.sh`(Linux·WSL)는 운영체제별 배포 파일을 `dist/`에 만듭니다. Fedora용 rpm은 `rpmbuild`가 있을 때만 만듭니다(Ubuntu: `sudo apt install rpm`). Mac용은 Mac 없이도 만들어지도록 [rcodesign](https://github.com/indygreg/apple-platform-rs)을 내려받아 임시 서명(ad-hoc)을 합니다. Apple 개발자 인증서로 서명한 것이 아니라서, 받은 사람이 **그래도 열기**를 눌러야 합니다.
 
-rpm에 Chrome 확장을 넣고 자동 업데이트 파일을 만들려면 서명하는 개인 키가 필요합니다. `~/.config/music-on-desk-release/extension.pem`에 두거나 `EXT_KEY=/키/위치 ./release.sh`로 알려 줍니다. 키가 없으면 확장이 자동으로 설치되지 않는 rpm을 만들고, 자동 업데이트 파일은 만들지 않습니다. **키는 저장소에 올리지 마세요.** 다른 키로 서명하면 확장 ID가 달라지고 이미 깔린 앱이 새 버전을 받지 않으므로, 배포하는 사람끼리 같은 키를 안전하게 나눠 가져야 합니다. 확장 버전은 앱 버전을 따라가므로, 확장을 고쳤으면 앱 버전도 올려야 새 확장으로 바뀝니다.
+rpm에 Chrome 확장을 넣고 자동 업데이트 파일을 만들려면 서명하는 개인 키가 필요합니다. `~/.config/music-on-desk-release/extension.pem`에 두거나 `EXT_KEY=/키/위치 ./release.sh`로 알려 줍니다. 키가 없으면 확장이 자동으로 설치되지 않는 rpm을 만들고, 자동 업데이트 파일은 만들지 않습니다. **키는 저장소에 올리지 마세요.** 다른 키로 서명하면 확장 ID가 달라지고 이미 깔린 앱이 새 버전을 받지 않으므로, 배포하는 사람끼리 같은 키를 안전하게 나눠 가져야 합니다. 확장 버전은 앱 버전을 따라가므로, 확장을 고쳤으면 앱 버전도 올려야 새 확장으로 바뀝니다. 앱 버전을 올릴 때는 `extension/manifest.json`의 버전과 `extension/worker.js`의 `CODE`도 똑같이 적습니다. 다르면 자동 점검(`npm test`)이 알려 줍니다.
 
 배포할 때는 `dist/`의 `update.json`과 `update-<버전>.gz`도 함께 올립니다. 깔려 있는 앱은 가장 최근 배포의 `update.json`을 보고 서명을 확인한 뒤, 앱 코드(2MB쯤)만 받습니다. Electron의 큰 번호(45 등)를 올릴 때는 `app/package.json`의 `runtimes`도 새 번호로 바꿉니다. 그러면 옛 Electron을 쓰는 앱에는 직접 받으라고 나옵니다. `app/boot.js`와 거기서 부르는 `versions.js`, `desktop.js`의 시작 부분은 자동 업데이트로 바뀌지 않으므로, 받아 둔 코드와 늘 함께 쓸 수 있게 고칩니다.
 

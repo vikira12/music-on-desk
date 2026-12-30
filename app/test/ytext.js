@@ -103,7 +103,7 @@ const tests = {
     const c = browser(), y = c.tab(); await wait(20); y.close(); await wait(60); assert.equal(c.renewed, 0, '새 확장이 없으면 그대로');
   },
   '확장 코드에 적힌 버전을 배포할 때 앱 버전으로 바꾼다'() {
-    const sh = fs.readFileSync(path.join(EXT, '..', 'release.sh'), 'utf8'), text = fs.readFileSync(path.join(EXT, 'worker.js'), 'utf8'); assert.equal(manifest().version, CODE); assert.ok(text.includes(`\nconst CODE = '${CODE}';\n`)); assert.ok(sh.includes(`"s/^const CODE = '.*'/const CODE = '$ext_ver'/"`));
+    const sh = fs.readFileSync(path.join(EXT, '..', 'release.sh'), 'utf8'), text = fs.readFileSync(path.join(EXT, 'worker.js'), 'utf8'); assert.deepEqual([manifest().version, CODE], Array(2).fill(require('../package.json').version), '소스의 확장도 앱과 같은 버전으로 적는다'); assert.ok(text.includes(`\nconst CODE = '${CODE}';\n`)); assert.ok(sh.includes(`"s/^const CODE = '.*'/const CODE = '$ext_ver'/"`));
   },
   '권한은 두 가지, 사이트는 하나뿐'() {
     const m = manifest(); assert.deepEqual([m.manifest_version, m.permissions, m.host_permissions, m.optional_permissions, m.minimum_chrome_version], [3, ['nativeMessaging', 'alarms'], undefined, undefined, '111']);
