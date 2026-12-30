@@ -62,6 +62,12 @@
     ytidle: { title: '재생 중인 곡이 없어요', sub: 'YouTube Music에서 곡을 틀어 주세요', btn: '보기', ghost: false, icon: 'ytm',
       cTitle: '재생 중인 곡이 없어요', cSub: 'YouTube Music이 열려 있어요.<br>곡을 틀면 여기에 보여요.', cBtn: 'YouTube Music 보기', cNote: '' }
   };
+  // Mac에서 다른 것: Client ID는 설정에서 붙여넣고, YouTube Music은 Chrome 확장으로만 이어진다
+  const MAC_MSG = {
+    off: { sub: '설정에서 Client ID를 넣어 주세요', cSub: '설정에서 Client ID를 넣으면<br>쓸 수 있어요.' },
+    ytoff: { sub: 'Chrome 확장을 넣으면 보여요', cSub: 'Chrome 확장을 넣고<br>곡을 틀면 여기에 보여요.' }
+  };
+  const msg = (o) => (o.settings.mac && MAC_MSG[o.status] ? { ...MSG[o.status], ...MAC_MSG[o.status] } : MSG[o.status]);
 
 
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -141,7 +147,7 @@
 
   /* ---------- 작은 바 (360×72) ---------- */
   function miniBar(o) {
-    const t = o.track, m = MSG[o.status], lk = look(o);
+    const t = o.track, m = msg(o), lk = look(o);
     const root = cls('gp bar', lk.cls, o.status === 'ready' && o.playing && 'is-playing', o.enter && 'enter-' + o.enter, o.flip && 'flip');
     let body;
     if (m) {
@@ -182,12 +188,12 @@
 
   /* ---------- 큰 카드 (320×480) ---------- */
   function card(o) {
-    const t = o.track, m = MSG[o.status], lk = look(o);
+    const t = o.track, m = msg(o), lk = look(o);
     const root = cls('gp card', lk.cls, o.status === 'ready' && o.playing && 'is-playing', o.enter && 'enter-' + o.enter);
     const head = `
       <div class="head">
         ${srcMark(o, true)}<span class="grow"></span>
-        <button class="ib sm" data-act="nav" data-to="settings" aria-label="설정" title="설정">${I.settings}</button>
+        <button class="ib sm${['ready', 'manual', 'failed'].includes(o.settings.update?.state) ? ' new' : ''}" data-act="nav" data-to="settings" aria-label="설정" title="설정">${I.settings}</button>
         <button class="ib sm" data-act="collapse" aria-label="작은 바로 접기" title="접기">${I.collapse}</button>
         <button class="ib sm" data-act="close" aria-label="닫기" title="닫기">${I.close}</button>
       </div>`;
@@ -370,11 +376,22 @@
     const a = o.account, sub = a ? [a.handle, 'YouTube Music 계정'].filter(Boolean).join(' · ') : o.link === 'ok' ? '계정을 확인하지 못했어요' : 'Chrome 확장을 연결하면 계정 이름이 보여요';
     return `<div class="set-row" style="min-height:48px"><div style="display:flex;align-items:center;gap:10px;min-width:0">${a?.photo ? `<img class="avatar" src="${esc(a.photo)}" alt="" style="object-fit:cover">` : `<span class="avatar">${a ? esc(Array.from(a.name)[0]) : I.ytm}</span>`}<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="txt" style="font-weight:650">${esc(a ? a.name : 'YouTube Music')}</span><span class="cap">${esc(sub)}</span></div></div></div>`;
   }
+  // 업데이트 상태마다 보여 줄 말과 버튼. 누르면 무엇을 하는지는 main.js의 updateButton이 정한다
+  const UPDATE = { idle: ['아직 확인하지 않았어요', '확인'], checking: ['확인하는 중…'], latest: ['최신 버전이에요', '확인'], error: ['지금은 확인하지 못했어요', '다시 확인'], loading: ['받는 중…'],
+    ready: ['받아 두었어요 · 다시 켜면 바뀌어요', '지금 바꾸기'], manual: ['이번에는 직접 받아서 바꿔야 해요', '받으러 가기'], failed: ['켜지지 않아 쓰던 버전으로 돌아왔어요', '받으러 가기'] };
+  function update(s) {
+    if (!s.update) return ''; // 소스로 실행할 때
+    const [text, button] = UPDATE[s.update.state];
+    return `
+        <p class="sec-label">업데이트</p>
+        <div class="set-row" style="min-height:36px"><span class="lbl">자동 업데이트</span><button class="switch${s.autoUpdate ? ' on' : ''}" data-act="auto-update" role="switch" aria-checked="${s.autoUpdate}" aria-label="자동 업데이트"></button></div>
+        <div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">${s.update.version ? `새 버전 ${esc(s.update.version)}` : `지금 버전 ${esc(s.version)}`}</span><span class="cap">${text}</span></div>${button ? `<button class="btn ghost" data-act="update">${button}</button>` : ''}</div>`;
+  }
   function settings(o) {
     const s = o.settings, sp = o.spotify || o, off = sp.status === 'off', no = sp.status === 'denied', inUse = !off && sp.status !== 'login', has = !!o.ytmOn;
     const seg = (name, key, list) => `<div class="set-row" style="min-height:36px"><span class="lbl">${name}</span><div class="seg" role="radiogroup" aria-label="${name}">${list.map(([v, l]) => `<button class="${v === s[key] ? 'sel' : ''}" role="radio" aria-checked="${v === s[key]}" data-act="set" data-name="${key}" data-val="${v}">${l}</button>`).join('')}</div></div>`;
-    const kbd = (label, keys) => `<div class="set-row kbd-row"><span class="lbl">${label}</span><span class="kbd">${['Ctrl', 'Alt', ...keys.map((k) => ({ Right: '→', Left: '←', Up: '↑', Down: '↓', PageUp: 'PgUp', PageDown: 'PgDn' }[k] || k || '없음'))].map((k) => `<kbd>${k}</kbd>`).join('')}</span></div>`;
-    const name = o.user?.name || '';
+    const kbd = (label, keys) => `<div class="set-row kbd-row"><span class="lbl">${label}</span><span class="kbd">${[...(s.mac ? ['⌃', '⌥'] : ['Ctrl', 'Alt']), ...keys.map((k) => ({ Right: '→', Left: '←', Up: '↑', Down: '↓', PageUp: 'PgUp', PageDown: 'PgDn' }[k] || k || '없음'))].map((k) => `<kbd>${k}</kbd>`).join('')}</span></div>`;
+    const name = o.user?.name || '', boot = `${s.mac ? 'Mac을' : 'PC를'} 켤 때 자동 시작`, spRow = !ytm(o) || off;
     return panel(o, '설정', `${backBtn()}<h2 class="txt">설정</h2><span class="cap num">music on desk ${esc(s.version)}</span>`, `
       <div class="p-body" data-key="settings" style="padding:4px 8px 8px">
         <p class="sec-label" style="margin-top:6px">화면</p>
@@ -383,26 +400,27 @@
         ${seg('초소형 모양', 'shape', [['tile', '커버 타일'], ['lp', 'LP']])}
         ${seg('크기', 'size', [['s', '작게'], ['m', '보통'], ['l', '크게']])}
         <div class="set-row" style="min-height:40px"><span class="lbl">투명도</span><div style="display:flex;align-items:center;gap:12px;flex:1;justify-content:flex-end"><div class="range" data-slide="alpha" role="slider" aria-label="배경 투명도" aria-valuemin="40" aria-valuemax="100" aria-valuenow="${s.alpha}" style="max-width:128px"><i data-fill style="width:${s.alpha}%"></i><b data-knob style="left:${s.alpha}%"></b></div><span class="cap num" style="width:30px;text-align:right">${s.alpha}%</span></div></div>
-        <div class="set-row" style="min-height:36px"><span class="lbl">항상 위에 표시</span><button class="switch${s.onTop ? ' on' : ''}" data-act="on-top" role="switch" aria-checked="${s.onTop}" aria-label="항상 위에 표시"></button></div>
-        <div class="set-row" style="min-height:36px"><span class="lbl">PC를 켤 때 자동 시작</span><button class="switch${s.autoStart ? ' on' : ''}" data-act="auto-start" role="switch" aria-checked="${s.autoStart}" aria-label="PC를 켤 때 자동 시작"></button></div>
+        ${s.mac ? '' : `<div class="set-row" style="min-height:36px"><span class="lbl">항상 위에 표시</span><button class="switch${s.onTop ? ' on' : ''}" data-act="on-top" role="switch" aria-checked="${s.onTop}" aria-label="항상 위에 표시"></button></div>`}
+        <div class="set-row" style="min-height:36px"><span class="lbl">${boot}</span><button class="switch${s.autoStart ? ' on' : ''}" data-act="auto-start" role="switch" aria-checked="${s.autoStart}" aria-label="${boot}"></button></div>
         <button class="row" data-act="nav" data-to="subs" style="min-height:40px"><span class="meta" style="font-size:13px;font-weight:540">구독료 · 결제일</span><span class="end">${I.chevron}</span></button>
         <p class="sec-label">단축키 <span style="font-weight:450">· 다른 앱을 쓰는 중에도 작동</span></p>
         ${kbd('재생 / 일시정지', [s.keys.toggle])}${kbd('다음·이전 · 접기/펼치기', [s.keys.next, s.keys.prev, s.keys.fold])}${kbd('음량 올리기·내리기', [s.keys.volUp, s.keys.volDown])}
         <p class="sec-label">계정</p>
         ${seg('기본 앱', 'defaultSource', [['spotify', 'Spotify'], ['ytmusic', 'YouTube Music']])}
-        ${ytm(o) || (off && o.account) ? ytmAccount(o) : ''}${ytm(o) && !off ? '' : `<div class="set-row" style="min-height:48px"><div style="display:flex;align-items:center;gap:10px;min-width:0"><span class="avatar">${inUse ? esc(Array.from(name)[0] || '?') : '–'}</span><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="txt" style="font-weight:650">${off ? 'Spotify 연결 안 함' : inUse ? esc(name) || (no ? '거절된 계정' : '') : '로그인 전'}</span><span class="cap">${off ? 'config.json에 Client ID를 넣고 다시 켜 주세요' : no ? 'Premium이 아니거나 등록되지 않은 계정이에요' : sp.demo ? '가짜 데이터로 체험 중' : inUse ? 'Spotify 계정 연결됨' : 'Spotify 계정을 연결해 주세요'}</span></div></div>${off ? '' : `<button class="btn ghost" data-act="${inUse ? 'logout' : 'login'}">${inUse ? '로그아웃' : '로그인'}</button>`}</div>`}
-        <div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">YouTube Music</span><span class="cap">${has ? (o.link === 'ok' ? '연결됨' : '연결됨 · 재생·멈춤·이전·다음만 돼요') : o.link === 'ok' ? '열려 있어요 · 곡을 틀면 보여요' : s.linux ? (s.chromeTabs ? 'Firefox나 Chrome에서 곡을 틀면 연결돼요' : 'Firefox나 전용 창에서 곡을 틀면 연결돼요') : '설치한 YouTube Music 앱에서 곡을 틀면 연결돼요'}</span></div>${has ? `<span class="end" style="color:var(--accent)">${I.check}</span>` : ''}</div>
-        <div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">Chrome 확장</span><span class="cap">${{ ok: '연결됨 · 다음 곡과 플레이리스트를 볼 수 있어요', old: '확장을 새 버전으로 바꿔 주세요' }[o.link] || '다음 곡과 플레이리스트를 보려면 필요해요'}</span></div>${o.link === 'ok' ? `<span class="end" style="color:var(--accent)">${I.check}</span>` : ''}</div>
-        ${s.linux ? `<div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">Chrome 탭·앱도 연결</span><span class="cap">다른 사이트 소리도 YouTube Music으로 보여요</span></div><button class="switch${s.chromeTabs ? ' on' : ''}" data-act="chrome-tabs" role="switch" aria-checked="${!!s.chromeTabs}" aria-label="Chrome 탭·앱도 연결"></button></div>` : ''}
+        ${ytm(o) || (off && o.account) ? ytmAccount(o) : ''}${!spRow ? '' : `<div class="set-row" style="min-height:48px"><div style="display:flex;align-items:center;gap:10px;min-width:0"><span class="avatar">${inUse ? esc(Array.from(name)[0] || '?') : '–'}</span><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="txt" style="font-weight:650">${off ? 'Spotify 연결 안 함' : inUse ? esc(name) || (no ? '거절된 계정' : '') : '로그인 전'}</span><span class="cap">${off ? (s.mac ? '아래에서 Client ID를 넣어 주세요' : 'config.json에 Client ID를 넣고 다시 켜 주세요') : no ? 'Premium이 아니거나 등록되지 않은 계정이에요' : sp.demo ? '가짜 데이터로 체험 중' : inUse ? 'Spotify 계정 연결됨' : 'Spotify 계정을 연결해 주세요'}</span></div></div>${off ? '' : `<button class="btn ghost" data-act="${inUse ? 'logout' : 'login'}">${inUse ? '로그아웃' : '로그인'}</button>`}</div>`}
+        ${s.mac && spRow && !sp.demo && !inUse ? `<div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">Spotify Client ID</span><span class="cap">${off ? '복사한 뒤 붙여넣기를 눌러 주세요' : '바꾸려면 새로 복사해서 붙여넣어 주세요'}</span></div><button class="btn ghost" data-act="client-id">붙여넣기</button></div>` : ''}
+        <div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">YouTube Music</span><span class="cap">${has ? (o.link === 'ok' ? '연결됨' : '연결됨 · 재생·멈춤·이전·다음만 돼요') : o.link === 'ok' ? '열려 있어요 · 곡을 틀면 보여요' : s.mac ? '아래의 Chrome 확장을 연결하면 쓸 수 있어요' : s.linux ? (s.chromeTabs ? 'Firefox나 Chrome에서 곡을 틀면 연결돼요' : 'Firefox나 전용 창에서 곡을 틀면 연결돼요') : '설치한 YouTube Music 앱에서 곡을 틀면 연결돼요'}</span></div>${has ? `<span class="end" style="color:var(--accent)">${I.check}</span>` : ''}</div>
+        <div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">Chrome 확장</span><span class="cap">${o.link === 'ok' ? { self: '새 버전이 있어요 · YouTube Music 탭을 닫으면 바뀌어요', hand: 'Chrome의 확장 화면에서 새로고침(↻)을 눌러 주세요' }[o.linkStale] || '연결됨 · 다음 곡과 플레이리스트를 볼 수 있어요' : o.link === 'old' ? '확장을 새 버전으로 바꿔 주세요' : s.mac ? 'YouTube Music을 쓰려면 필요해요' : '다음 곡과 플레이리스트를 보려면 필요해요'}</span></div>${o.link === 'ok' ? `<span class="end" style="color:var(--accent)">${I.check}</span>` : s.extension ? '<button class="btn ghost" data-act="extension">폴더 열기</button>' : ''}</div>
+        ${s.linux ? `<div class="set-row" style="min-height:44px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="lbl">Chrome 탭·앱도 연결</span><span class="cap">다른 사이트 소리도 YouTube Music으로 보여요</span></div><button class="switch${s.chromeTabs ? ' on' : ''}" data-act="chrome-tabs" role="switch" aria-checked="${!!s.chromeTabs}" aria-label="Chrome 탭·앱도 연결"></button></div>` : ''}${update(s)}
       </div>`, false);
   }
 
   /* ---------- 멜론에서 가져오기 ---------- */
   function imports(o) {
-    const ds = o.settings.drafts;
+    const ds = o.settings.drafts, mac = o.settings.mac, cmd = mac ? '⌘' : 'Ctrl+';
     return panel(o, '멜론에서 가져오기', `${backBtn('to-lists', '플레이리스트 목록으로')}<h2 class="txt">멜론에서 가져오기</h2>`, `
       <div class="p-body" data-key="imports">
-        <ol class="steps"><li>PC 브라우저로 멜론에서 플레이리스트를 열어요.</li><li>첫 곡부터 마지막 곡까지 끌어서 선택하고 <b>Ctrl+C</b></li><li>여기로 돌아와 <b>Ctrl+V</b> 또는 아래 버튼을 눌러요.</li></ol>
+        <ol class="steps"><li>${mac ? 'Mac' : 'PC'} 브라우저로 멜론에서 플레이리스트를 열어요.</li><li>첫 곡부터 마지막 곡까지 끌어서 선택하고 <b>${cmd}C</b></li><li>여기로 돌아와 <b>${cmd}V</b> 또는 아래 버튼을 눌러요.</li></ol>
         <div style="padding:0 8px 8px"><button class="btn lg" data-act="paste" style="width:100%">붙여넣기</button></div>
         ${ds.length ? `<p class="sec-label">가져온 목록 · ${ds.length}개</p>` : '<p class="p-note">곡이 여러 쪽이면 한 쪽씩 이어서 붙여넣을 수 있어요.</p>'}
         ${ds.map((d) => `<div class="row" role="button" data-act="draft-open" data-id="${esc(d.id)}"><div class="meta"><div class="title txt"><span class="title-text">${esc(d.name)}</span></div><div class="sub txt"><span>곡 ${d.songs.length}개</span></div></div>

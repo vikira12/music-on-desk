@@ -27,15 +27,37 @@ async function register({ userData, platform = process.platform, home = os.homed
     await run(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['add', `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST}`, '/ve', '/t', 'REG_SZ', '/d', file, '/f']);
     return 'user';
   }
+  const sh = path.join(userData, 'ythost'), relay = () => write(sh, `#!/bin/sh\n# music on desk가 만든 파일: Chrome 확장과 앱을 잇는다\nELECTRON_RUN_AS_NODE=1 exec ${quote(execPath)} ${quote(path.join(appDir, 'player', 'ythost.js'))} "$@"\n`, 0o755);
+  if (platform === 'darwin') { // Mac의 Edge는 Chrome의 자리를 보지 않아 따로 적는다
+    const found = ['Google/Chrome', 'Microsoft Edge'].map((d) => path.join(home, 'Library', 'Application Support', d)).filter((d) => fs.existsSync(d));
+    if (!found.length) return 'skipped';
+    relay();
+    for (const d of found) write(path.join(d, 'NativeMessagingHosts', HOST + '.json'), card(sh));
+    return 'user';
+  }
   if (platform !== 'linux') return 'skipped';
-  const chrome = path.join(home, '.config', 'google-chrome'), mine = path.join(chrome, 'NativeMessagingHosts', HOST + '.json'), sh = path.join(userData, 'ythost');
+  const chrome = path.join(home, '.config', 'google-chrome'), mine = path.join(chrome, 'NativeMessagingHosts', HOST + '.json');
   if (fs.existsSync(system)) { // Chrome은 사용자 폴더를 먼저 본다. tar.gz를 쓰다 rpm으로 바꾼 경우 옛 것이 rpm의 것을 가리지 않게 지운다
     for (const f of [mine, sh]) fs.rmSync(f, { force: true });
     return 'system';
   }
   if (!fs.existsSync(chrome)) return 'skipped';
-  write(sh, `#!/bin/sh\n# music on desk가 만든 파일: Chrome 확장과 앱을 잇는다\nELECTRON_RUN_AS_NODE=1 exec ${quote(execPath)} ${quote(path.join(appDir, 'player', 'ythost.js'))} "$@"\n`, 0o755);
+  relay();
   write(mine, card(sh));
   return 'user';
 }
-module.exports = { register, EXT_ID, HOST };
+// 사용자가 Chrome에 직접 넣는 확장 폴더(to)를 앱 코드에 함께 든 확장(from)과 같게 맞춘다. 앱만 새 버전으로 바뀌면 그 폴더는 옛것으로 남기 때문이다
+// 돌려주는 값: 폴더에 있는 확장의 버전. 직접 넣을 폴더가 없으면 null
+function place(from, to, { platform = process.platform, system = SYSTEM } = {}) {
+  if (platform === 'linux' && fs.existsSync(system)) return null; // rpm은 확장까지 깔아 준다
+  try {
+    for (const f of fs.existsSync(from) ? fs.readdirSync(from) : []) {
+      const now = fs.readFileSync(path.join(from, f)), file = path.join(to, f);
+      if (fs.existsSync(file) && fs.readFileSync(file).equals(now)) continue;
+      fs.mkdirSync(to, { recursive: true });
+      fs.writeFileSync(file, now);
+    }
+  } catch (e) { console.error('Chrome 확장 폴더를 고치지 못했어요', e.message); } // 고칠 수 없는 자리에 앱을 둔 경우
+  try { return JSON.parse(fs.readFileSync(path.join(to, 'manifest.json'), 'utf8')).version; } catch { return null; }
+}
+module.exports = { register, place, EXT_ID, HOST };

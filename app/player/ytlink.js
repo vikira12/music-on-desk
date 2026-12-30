@@ -6,6 +6,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { encode, decoder, endpoint } = require('./frame');
 const { readArt } = require('./ytmpris');
+const { newer } = require('../versions');
 
 const PROTOCOL = 1, NONE = { queue: false, playQueue: false, lists: false, playList: false, shuffle: false, repeat: false };
 const SILENT = '!YouTube Music이 응답하지 않아요', LOGIN = '!YouTube Music에 로그인하면 플레이리스트가 보여요';
@@ -26,15 +27,17 @@ const list = (l) => (obj(l) && typeof l.id === 'string' && l.id && typeof l.name
 const account = (a) => (obj(a) && str(a.name, 100) ? { name: str(a.name, 100), handle: str(a.handle, 100), photo: picture(a.photo) } : null);
 
 class YtLink extends EventEmitter {
-  // deps(시험용): path, timeout(대답을 기다리는 ms), resync(명령 뒤 상태를 되돌리는 ms), art(url) → Buffer
+  // extension: 이 PC의 확장 폴더에 있는 확장의 버전. 나머지는 시험용: path, timeout(대답을 기다리는 ms), resync(명령 뒤 상태를 되돌리는 ms), art(url) → Buffer
   constructor(deps = {}) {
     super();
-    Object.assign(this, { path: deps.path || endpoint(), timeout: deps.timeout || 10000, resync: deps.resync || 2600, readArt: deps.art || readArt });
+    Object.assign(this, { path: deps.path || endpoint(), timeout: deps.timeout || 10000, resync: deps.resync || 2600, readArt: deps.art || readArt, extension: deps.extension || null });
     this.conns = new Set(); this.asks = new Map(); this.seq = 0; this.artUrl = null; this.shown = null;
   }
   // 브라우저가 여럿 붙으면 재생 중인 쪽, 없으면 마지막에 소식을 준 쪽
   get cur() { let best = null; for (const c of this.conns) if (c.ok && (!best || c.playing > best.playing || (c.playing === best.playing && c.at > best.at))) best = c; return best; }
   get status() { return this.cur ? 'ok' : [...this.conns].some((c) => c.old) ? 'old' : 'none'; }
+  // 폴더의 확장은 새것으로 바뀌었는데 브라우저에서는 아직 옛것이 도는지. self: 한가할 때 스스로 바뀐다, hand: 직접 새로 고쳐야 한다(1.0.0까지)
+  get stale() { return this.cur?.stale || ''; }
   get can() { return this.cur?.can || NONE; }
   get items() { return this.cur?.items || []; }
   get index() { return this.cur ? this.cur.index : -1; }
@@ -81,6 +84,9 @@ class YtLink extends EventEmitter {
     if (m.t === 'hello') {
       c.old = m.protocol !== PROTOCOL; c.ok = !c.old;
       c.can = c.ok ? Object.fromEntries(Object.keys(NONE).map((k) => [k, !!obj(m.can) && m.can[k] === true])) : NONE;
+      const code = str(m.code, 20);
+      c.stale = !this.extension || !newer(this.extension, code || '1.0.0') ? '' : code ? 'self' : 'hand';
+      if (c.stale === 'self') c.sock.write(encode({ cmd: 'update' }));
       return this.emit('link');
     }
     if (!c.ok) return;

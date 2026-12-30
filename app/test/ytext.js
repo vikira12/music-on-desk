@@ -7,7 +7,7 @@ const EXT = path.join(__dirname, '../../extension');
 const { createAdapter } = require('../../extension/adapter');
 const { startPage } = require('../../extension/page');
 const { startContent } = require('../../extension/content');
-const { startWorker, pickTab } = require('../../extension/worker');
+const { startWorker, pickTab, CODE } = require('../../extension/worker');
 const { buildCrx, extensionId } = require('../../release/crx');
 const { page, plain } = require('./fixtures/ytm');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,12 +20,12 @@ function pipe() { // 이어진 포트 한 쌍
 }
 // 흉내 낸 Chrome. app: 앱 쪽에서 본 네이티브 연결들. up: 앱이 켜져 있는지
 function browser() {
-  const b = { shown: [], tabs: 0, up: true, app: [], tries: 0, alarms: new Map(), onAlarm: event(), onConnect: event() };
-  b.chrome = { runtime: { id: 'x', lastError: undefined, getManifest: () => ({ version: '1.2.3' }), onConnect: b.onConnect,
+  const b = { shown: [], renewed: 0, tabs: 0, up: true, app: [], tries: 0, alarms: new Map(), onAlarm: event(), onConnect: event() };
+  b.chrome = { runtime: { id: 'x', lastError: undefined, getManifest: () => ({ version: '1.2.3' }), reload: () => { b.renewed++; }, onConnect: b.onConnect,
     connectNative: (name) => { assert.equal(name, 'io.github.music_on_desk'); b.tries++; const [w, app] = pipe(); app.got = []; app.onMessage.addListener((m) => app.got.push(m)); if (b.up) b.app.push(app); else app.disconnect(); return w; } },
     alarms: { create: (n, o) => b.alarms.set(n, o), clear: (n) => b.alarms.delete(n), onAlarm: b.onAlarm },
     tabs: { update: async (id, o) => { if (b.gone) throw new Error('No tab'); b.shown.push(['tab', id, o]); return { id, windowId: 70 + id }; } }, windows: { update: async (id, o) => { b.shown.push(['window', id, o]); } } };
-  startWorker(b.chrome);
+  startWorker(b.chrome, 30);
   // 탭 하나: 페이지 → content → worker
   b.tab = (opts) => {
     const w = page(opts), bus = new EventTarget(), win = Object.assign(w, { location: { origin: 'https://music.youtube.com' }, setInterval: () => 0, addEventListener: (n, f) => bus.addEventListener(n, f), postMessage: (data, origin) => { assert.equal(origin, 'https://music.youtube.com'); queueMicrotask(() => bus.dispatchEvent(Object.assign(new Event('message'), { data: structuredClone(data), source: win, origin }))); } });
@@ -46,7 +46,7 @@ const tests = {
   },
   async '페이지를 열면 앱에 인사, 상태, 대기열을 보낸다'() {
     const b = browser(); b.tab(); await wait(20);
-    assert.deepEqual(b.last('hello'), { t: 'hello', protocol: 1, version: '1.2.3', can: { queue: true, playQueue: true, lists: true, playList: true, shuffle: true, repeat: true } });
+    assert.deepEqual(b.last('hello'), { t: 'hello', protocol: 1, version: '1.2.3', code: CODE, can: { queue: true, playQueue: true, lists: true, playList: true, shuffle: true, repeat: true } });
     assert.deepEqual([b.last('state').track.id, b.last('state').playing, b.last('queue').index, b.last('queue').items.length], ['a', true, 0, 3]);
     assert.equal(b.app.at(-1).got[0].t, 'hello');
   },
@@ -96,6 +96,14 @@ const tests = {
   },
   async '확장의 뒤쪽이 쉬었다 깨어나도 탭이 다시 붙는다'() {
     const b = browser(), w = b.tab(); await wait(20); const old = w.port; old.disconnect(); old.onDisconnect.fire(old); await wait(30); assert.notEqual(w.port, old); assert.equal(b.last('state').track.id, 'a');
+  },
+  async '폴더에 새 확장이 오면 탭이 모두 닫힌 뒤에 새로 읽는다'() {
+    const b = browser(), w = b.tab(), v = b.tab(); await wait(20); b.app[0].postMessage({ cmd: 'update' }); await wait(60); assert.equal(b.renewed, 0, '열려 있는 탭은 끊지 않는다'); assert.ok(!b.last('reply') && !w.log.length);
+    w.close(); await wait(60); assert.equal(b.renewed, 0, '하나가 남았다'); v.close(); await wait(10); const x = b.tab(); await wait(60); assert.equal(b.renewed, 0, '새로고침이면 곧 다시 붙는다'); x.close(); await wait(60); assert.equal(b.renewed, 1);
+    const c = browser(), y = c.tab(); await wait(20); y.close(); await wait(60); assert.equal(c.renewed, 0, '새 확장이 없으면 그대로');
+  },
+  '확장 코드에 적힌 버전을 배포할 때 앱 버전으로 바꾼다'() {
+    const sh = fs.readFileSync(path.join(EXT, '..', 'release.sh'), 'utf8'), text = fs.readFileSync(path.join(EXT, 'worker.js'), 'utf8'); assert.equal(manifest().version, CODE); assert.ok(text.includes(`\nconst CODE = '${CODE}';\n`)); assert.ok(sh.includes(`"s/^const CODE = '.*'/const CODE = '$ext_ver'/"`));
   },
   '권한은 두 가지, 사이트는 하나뿐'() {
     const m = manifest(); assert.deepEqual([m.manifest_version, m.permissions, m.host_permissions, m.optional_permissions, m.minimum_chrome_version], [3, ['nativeMessaging', 'alarms'], undefined, undefined, '111']);

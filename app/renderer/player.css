@@ -189,6 +189,7 @@
 .ib.on { color: var(--accent); }
 .ib.on::after { content: ''; position: absolute; bottom: 3px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
 .ib.added { color: var(--accent); }
+.ib.new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 
 .play { width: 36px; height: 36px; border-radius: 50%; background: var(--play-bg); color: var(--play-fg); }
 .play svg { width: 18px; height: 18px; }

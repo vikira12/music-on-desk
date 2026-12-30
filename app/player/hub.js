@@ -62,7 +62,7 @@ class Hub extends EventEmitter {
     this.emit('state', this.state(m));
   }
   state(m = this.main.state()) {
-    const both = { listsFrom: this.listsFrom, sources: ['spotify', 'ytmusic'], ytmOn: this.ytm.present, link: this.ytm.link || 'none', account: this.ytm.account || null };
+    const both = { listsFrom: this.listsFrom, sources: ['spotify', 'ytmusic'], ytmOn: this.ytm.present, link: this.ytm.link || 'none', linkStale: this.ytm.bridge?.stale || '', account: this.ytm.account || null };
     if (this.cur !== 'ytm') return { ...m, source: 'spotify', ...both };
     return { ...this.ytm.state(), ...(this.ytm.present ? {} : { status: both.link === 'ok' ? 'ytidle' : 'ytoff', track: null, playing: false }), user: m.user, spotify: { status: m.status, demo: !!m.demo }, ...both };
   }

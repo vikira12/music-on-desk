@@ -46,6 +46,7 @@ const tests = {
   '연결할 자리'() {
     assert.equal(endpoint({ platform: 'linux', env: { XDG_RUNTIME_DIR: '/run/user/1000' }, home: '/home/a' }), '/run/user/1000/music-on-desk.sock');
     assert.equal(endpoint({ platform: 'linux', env: {}, home: '/home/a' }), '/home/a/.config/music-on-desk/link.sock');
+    assert.equal(endpoint({ platform: 'darwin', env: { XDG_RUNTIME_DIR: '/x' }, home: '/Users/a' }), '/Users/a/Library/Application Support/music on desk/link.sock');
     assert.match(endpoint({ platform: 'win32', env: {}, user: '하늘' }), /^\\\\\.\\pipe\\music-on-desk-[0-9a-f]{12}$/);
   },
   async '붙으면 상태와 대기열과 커버를 알린다'() {
@@ -105,6 +106,12 @@ const tests = {
   async '규격 버전이 다르면 쓰지 않고 알린다'() {
     const h = await make(); live.add(h.link); const x = await join(h.at, { t: 'hello', protocol: 2, version: '9', can: CAN }); await until(() => h.link.status === 'old', 'old');
     x.say({ t: 'state', track: T, playing: true, positionMs: 0 }); await wait(40); assert.deepEqual([h.link.can.lists, h.last('state')], [false, undefined]); await assert.rejects(h.link.request('lists'));
+  },
+  async '폴더의 확장보다 옛 코드가 돌고 있으면 알리고, 스스로 바꿀 수 있는 것에는 바꾸라고 한다'() {
+    const run = async (extension, more) => { const h = await make({ extension }); live.add(h.link); const x = await join(h.at, { t: 'hello', protocol: 1, version: '1.1.0', can: CAN, ...more }); await until(() => h.link.status === 'ok', 'hello'); await wait(20); return [h.link.stale, x.got.map((m) => m.cmd)]; };
+    assert.deepEqual(await run('1.1.0', { code: '1.0.9' }), ['self', ['update']]); assert.deepEqual(await run('1.1.0', {}), ['hand', []], '1.0.0까지는 코드의 버전을 알려 주지 않았고 바꾸라는 말도 모른다');
+    for (const [folder, more] of [['1.1.0', { code: '1.1.0' }], ['1.1.0', { code: '1.2.0' }], ['1.0.0', {}], [null, { code: '1.0.0' }], [undefined, {}]]) assert.deepEqual(await run(folder, more), ['', []], `${folder} ${more.code}`);
+    assert.deepEqual(await run('1.1.0', { code: { a: 1 } }), ['hand', []]); const h = await make({ extension: '1.1.0' }); live.add(h.link); assert.equal(h.link.stale, '', '아무도 안 붙었을 때');
   },
   async '모르는 메시지와 잘못된 형식은 버린다'() {
     const h = await make(); live.add(h.link); const x = await join(h.at); await until(() => h.link.status === 'ok', 'hello');

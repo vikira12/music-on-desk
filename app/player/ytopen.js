@@ -1,4 +1,4 @@
-// YouTube Music을 연다. 리눅스는 설치해 둔 YouTube Music 앱 → Chrome → 기본 브라우저 순, Windows는 설치해 둔 앱 → 기본 브라우저 순
+// YouTube Music을 연다. 리눅스는 설치해 둔 YouTube Music 앱 → Chrome → 기본 브라우저 순, Windows는 설치해 둔 앱 → 기본 브라우저 순. Mac은 확장을 쓸 수 있는 Chrome·Edge를 Safari보다 먼저 연다
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -34,6 +34,10 @@ async function openYtm(deps) {
     const file = (await (deps.list || fs.promises.readdir)(dir).catch(() => [])).find((f) => PWA.test(f));
     if (file) try { return await go('gio', ['launch', path.join(dir, file)]); } catch (e) { console.error('YouTube Music 열기', e.message); }
     try { return await go('google-chrome', [URL]); } catch { /* Chrome이 없음 */ }
+  }
+  if ((deps.platform || process.platform) === 'darwin') {
+    const ids = ['com.google.Chrome', 'com.microsoft.edgemac'];
+    for (const args of [...ids.map((id) => ['-b', `${id}.app.${APP}`]), ...ids.map((id) => ['-b', id, URL])]) try { return await go('/usr/bin/open', args); } catch { /* 설치하지 않음 */ }
   }
   if ((deps.platform || process.platform) === 'win32') {
     const file = await shortcut(deps.menus || menus()), bad = file ? await deps.openPath(file) : '';

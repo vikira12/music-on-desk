@@ -23,6 +23,7 @@ class YtBridge extends EventEmitter {
   setAnyChrome(on) { this.fallback?.setAnyChrome?.(on); }
   // 확장의 상태: ok(붙음), old(버전이 다름), none
   get status() { return this.link.status; }
+  get stale() { return this.link.stale || ''; }
   // 지금 보여 주는 곡이 확장에서 온 것일 때만 목록을 쓸 수 있다
   get lists() { return this.cur === 'link' && this.link.status === 'ok' ? this.link : null; }
 

@@ -11,6 +11,7 @@ app.setPath('userData', data);
 const shots = path.join(__dirname, 'shots');
 fs.mkdirSync(shots, { recursive: true });
 process.env.GYEOTNUN_DEMO = 'off';
+const MAC = process.platform === 'darwin';
 const ctx = require('../main.js');
 ctx.hooks.notify = () => {};
 
@@ -36,11 +37,12 @@ async function main() {
   ok('작은 바: 가짜 곡 대신 YouTube Music을 여는 화면', t.includes('YouTube Music이 꺼져 있어요') && !(await has('.bar [data-act="toggle"]')) && !(await has('.sp-icon')), t);
   await shot('20-off-bar');
   await press('.bar .src-switch'); t = await text();
-  ok('아이콘을 누르면 Spotify로 바뀌고 까닭을 알려 줌', t.includes('Spotify 연결 안 함') && t.includes('Client ID를 넣고 다시 켜 주세요') && (await has('.bar .src-switch .sp-icon')), t);
+  ok('아이콘을 누르면 Spotify로 바뀌고 까닭을 알려 줌', t.includes('Spotify 연결 안 함') && t.includes(MAC ? '설정에서 Client ID를 넣어 주세요' : 'Client ID를 넣고 다시 켜 주세요') && (await has('.bar .src-switch .sp-icon')), t);
   await shot('20-off-bar-spotify');
   await press('.bar [data-act="action"]');
   t = await text();
   ok('설정 버튼으로 설정이 열리고 가짜 계정이 없음', t.includes('Spotify 연결 안 함') && !/가짜|하늘/.test(t) && !(await has('[data-act="login"], [data-act="logout"]')), t.slice(-200));
+  ok('Client ID 붙여넣기는 Mac에만 있음', (await has('[data-act="client-id"]')) === MAC);
   await js(`document.querySelector('.p-body').scrollTop = 9999`); await shot('20-off-settings');
   await press('.p-head [data-act="back"]');
   ok('큰 카드: 안내만 있고 플레이리스트 버튼이 없음', (await text()).includes('Spotify를 연결하지 않았어요') && (await has('.src-switch .sp-logo')) && !(await has('[data-to="lists"]')) && (await has('.card [data-to="settings"]')));

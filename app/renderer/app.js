@@ -106,8 +106,15 @@
     if (view !== 'card' && view !== 'bar') ui.toast = null;
     if (view === 'mini' || view === 'bar') api.ui('set', 'view', view);
     render();
-    if (view === 'search' || view === 'add') setTimeout(() => stage.querySelector('input')?.focus(), 60);
+    if (view === 'search' || view === 'add') {
+      const i = stage.querySelector('input');
+      if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); tell(i); } // 쓰던 글이 남아 있으면 그 끝에서 이어 쓴다
+      setTimeout(() => stage.querySelector('input')?.focus(), 60); // 창이 키보드를 받은 다음에 한 번 더 넣는다
+    }
   }
+  // Mac의 한글 입력기는 페이지가 알려 온 커서 자리를 믿는다. 그런데 Chromium은 누른 것을 처리하는 동안 바뀐 커서만 알리고, 빈 칸에서 빈 칸으로 가면 같은 자리로 보고 건너뛴다.
+  // 그러면 입력기가 앞서 쓰던 자리로 알아 첫 낱말의 글자가 사라진다. 그래서 빈 칸에 들어갈 때마다 빈칸 하나를 넣었다 빼서 꼭 알리게 한다
+  function tell(i) { if (S.mac && i?.type === 'text' && !i.value) { i.value = ' '; getSelection().removeAllRanges(); i.value = ''; } }
   function morph(kind) {
     if (kind === 'shrink') api.ui('set', 'view', 'mini'); // 접히는 쪽(왼쪽·오른쪽)이 먼저 정해지게
     go(kind);
@@ -119,11 +126,11 @@
     else if (ui.view === 'bar') morph('shrink');
     else if (ui.view !== 'grow' && ui.view !== 'shrink') go('bar', 'collapse');
   }
-  function flash(text, undo, icon) {
+  function flash(text, undo, icon, ms) {
     clearTimeout(tToast);
     ui.toast = { id: icon && ui.toast?.icon === icon ? ui.toast.id : 't' + ++toastId, text, undo, icon }; // 음량처럼 잇달아 바뀌는 알림은 같은 자리에서 글자만 바꾼다
     render();
-    tToast = setTimeout(() => { ui.toast = null; render(); }, undo ? 3500 : icon ? 1400 : 2000);
+    tToast = setTimeout(() => { ui.toast = null; render(); }, ms || (undo ? 3500 : icon ? 1400 : 2000));
   }
 
   /* ---------- 데이터 ---------- */
@@ -599,7 +606,11 @@
     query: (d) => { const i = stage.querySelector('[data-input="query"]'); if (i) { i.value = d.q; i.focus(); } setQuery(d.q, true); },
     set: (d) => api.ui('set', d.name, d.val),
     'auto-start': () => api.ui('auto-start', !S.autoStart),
+    'auto-update': () => api.ui('set', 'autoUpdate', !S.autoUpdate),
+    update: () => api.ui('update'),
+    extension: () => api.ui('extension'),
     paste: async () => takePaste(await api.clipboard()),
+    'client-id': async () => flash(await api.clientId()),
     'to-imports': () => { ui.matching = false; go('imports'); },
     'draft-open': (d) => openDraft(S.drafts.find((x) => x.id === d.id)),
     'draft-del': (d) => { const old = S.drafts; saveDrafts(old.filter((x) => x.id !== d.id)); flash('목록을 삭제했어요', () => { saveDrafts(old); render(); }); },
@@ -669,17 +680,21 @@
     if (b && !b.disabled) acts[b.dataset.act]?.(b.dataset);
   });
   stage.addEventListener('input', (e) => {
-    if (e.target.dataset.input === 'query') setQuery(e.target.value);
-    if (e.target.dataset.input === 'filter') { ui.filter = e.target.value; render(); }
-    if (e.target.dataset.input === 'draft-name') { ui.draft.name = e.target.value; keepDraft(); }
-    if (e.target.dataset.input?.startsWith('f-')) ui.form[e.target.dataset.input.slice(2)] = e.target.value;
+    if (S.mac) Hangul.typed(e.target, e);
+    const name = e.target.dataset.input, text = Hangul.read(e.target);
+    if (name === 'query') setQuery(text);
+    if (name === 'filter') { ui.filter = text; render(); }
+    if (name === 'draft-name') { ui.draft.name = text; keepDraft(); }
+    if (name?.startsWith('f-')) ui.form[name.slice(2)] = text;
   });
+  stage.addEventListener('compositionend', (e) => Hangul.settled(e.target));
+  stage.addEventListener('focusin', (e) => { Hangul.reset(); tell(e.target); }); // 검색을 열 때는 창이 아직 키보드를 받기 전이라 이 신호가 나오지 않아 go()에서 따로 부른다
   addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     if (e.key === 'Escape' && TYPING.includes(ui.view)) (stage.querySelector('.p-head [data-act]') || stage).click();
-    if (e.key === 'Enter' && e.target.dataset?.input === 'fix' && e.target.value.trim()) refind(e.target.value.trim());
+    if (e.key === 'Enter' && e.target.dataset?.input === 'fix' && Hangul.read(e.target).trim()) refind(Hangul.read(e.target).trim());
     if (e.key === 'Enter' && e.target.dataset?.input?.startsWith('f-')) saveForm();
-    if (e.key === 'Enter' && e.target.dataset?.input === 'query') { rememberQuery(); setQuery(e.target.value, true); }
+    if (e.key === 'Enter' && e.target.dataset?.input === 'query') { rememberQuery(); setQuery(Hangul.read(e.target), true); }
   });
   stage.addEventListener('animationend', (e) => {
     // 펼침 효과의 clip-path가 남으면 그림자가 잘리므로 끝나면 뗀다
@@ -719,6 +734,7 @@
     P.volume = v; P.muted = false;
     flash(`음량 ${v}%`, null, v ? 'volume' : 'muted');
   });
+  api.on('notice', (text) => S && flash(text, null, null, 4000));
   api.on('open', (v) => S && go(v));
   api.init().then(async (d) => {
     S = d.settings; L = d.layout; P = d.state;

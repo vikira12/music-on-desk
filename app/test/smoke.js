@@ -1,5 +1,5 @@
 // 실제 창을 띄워 주요 동작을 확인한다. 사용자 설정과 섞이지 않게 임시 폴더를 쓴다.
-const { app, globalShortcut } = require('electron');
+const { app, clipboard, ClipboardItem, globalShortcut, Menu } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -7,10 +7,12 @@ const layout = require('../layout');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gyeotnun-test-'));
 app.setPath('userData', path.join(tmp, 'data'));
+app.commandLine.appendSwitch('force-prefers-no-reduced-motion'); // 이 PC의 '움직임 줄이기' 설정과 상관없이 애니메이션까지 확인한다
 const shots = path.join(__dirname, 'shots');
 fs.mkdirSync(shots, { recursive: true });
 process.env.GYEOTNUN_DEMO = '1';
-const LINUX = process.platform === 'linux';
+const LINUX = process.platform === 'linux', MAC = process.platform === 'darwin';
+const build = Menu.buildFromTemplate; let trayMenu; Menu.buildFromTemplate = (items) => { trayMenu = items; return build.call(Menu, items); }; // 트레이 메뉴의 항목을 눌러 볼 수 있게
 const ctx = require('../main.js');
 const noticed = [];
 ctx.hooks.notify = (n) => noticed.push(n); // 테스트 중에는 실제 알림을 띄우지 않는다
@@ -90,7 +92,7 @@ async function main() {
   await wait(1500);
 
   ok('항상 위에 표시', win.isAlwaysOnTop());
-  ok('맞춤법 사전을 내려받지 않음', win.webContents.session.getSpellCheckerLanguages().length === 0);
+  ok('맞춤법 사전을 내려받지 않음', process.platform === 'darwin' || win.webContents.session.getSpellCheckerLanguages().length === 0); // Mac은 macOS의 맞춤법 검사를 쓰므로 받는 것이 없다
   ok('포커스를 뺏지 않음', LINUX || (!win.isFocusable() && !win.isFocused()));
   const { keys } = await js('gyeot.init().then((d) => d.settings)');
   console.log('      단축키:', JSON.stringify(keys));
@@ -223,10 +225,14 @@ async function main() {
   await click('[data-act="undo"]', 300);
   ok('담기 취소', !p.list('rain').tracks.some((t) => t.id === p.track.id));
 
-  await click('[data-to="search"]', 500);
+  // 누른 그 자리에서 커서가 들어가야 한다. 늦으면 Mac의 한글 입력기가 첫 낱말을 깨뜨린다
+  const caret = () => js(`(() => { const i = document.activeElement; return [i.dataset.input, i.value, i.selectionStart, i.selectionEnd].join(); })()`);
+  await js(`document.querySelector('[data-to="search"]').click()`); ok('검색을 누르자마자 빈 글자 칸에 커서', (await caret()) === 'query,,0,0', await caret()); await wait(500);
   await win.webContents.insertText('여름'); await wait(900);
   ok('검색 결과', (await text('.sec-label')) === '곡 · 결과 5개' || (await js(`document.querySelectorAll('.p-body .row').length`)) >= 3, await text('.sec-label'));
   await shot('10-search');
+  await click('.p-body [data-act="add"]', 500); await click('[data-act="back"]', 500); ok('담기에서 돌아오면 쓰던 글 끝에 커서', (await caret()) === 'query,여름,2,2', await caret());
+  await click('[data-act="query"][data-q=""]', 300); ok('지우기 단추를 누르면 빈 글자 칸에 커서', (await caret()) === 'query,,0,0', await caret()); await win.webContents.insertText('여름'); await wait(900);
   await click('[data-act="song-play"]', 300);
   ok('검색에서 재생', p.track.title.includes('여름'));
   await click('[data-act="back"]', 400);
@@ -251,7 +257,8 @@ async function main() {
   ok('기본 앱을 YouTube Music으로 바꾸면 저장하고 바로 보여 줌', ctx.settings.defaultSource === 'ytmusic' && (await has('[data-name="defaultSource"][data-val="ytmusic"].sel')) && ctx.hub.state().source === 'ytmusic');
   await click('[data-act="back"]', 500); ok('큰 카드에 여는 버튼', (await text('.card [data-act="action"]')) === 'YouTube Music 열기' && (await has('.card .head .yt-logo'))); await shot('19-ytm-card-off');
   await click('[data-to="settings"]', 400); await click('[data-name="defaultSource"][data-val="spotify"]', 300); ok('기본 앱을 Spotify로 되돌림', ctx.settings.defaultSource === 'spotify' && ctx.hub.state().source === 'spotify');
-  await click('[data-act="on-top"]'); ok('항상 위 끄기', !win.isAlwaysOnTop()); await click('[data-act="on-top"]');
+  if (MAC) ok('Mac에는 항상 위 끄기가 없고, 모든 작업 공간에서 보임', !(await has('[data-act="on-top"]')) && win.isAlwaysOnTop() && win.isVisibleOnAllWorkspaces());
+  else { await click('[data-act="on-top"]'); ok('항상 위 끄기', !win.isAlwaysOnTop()); await click('[data-act="on-top"]'); }
   if (LINUX) {
     const on = []; ctx.ytm.bridge = { setAnyChrome: (v) => on.push(v), send() {}, stop() {} };
     ok('Chrome 탭·앱도 연결: 처음부터 켜져 있음', ctx.settings.chromeTabs === true && (await has('[data-act="chrome-tabs"].on')) && (await js(`document.querySelector('.panel').textContent`)).includes('Firefox나 Chrome에서 곡을 틀면 연결돼요'));
@@ -260,7 +267,19 @@ async function main() {
     await click('[data-act="chrome-tabs"]', 300);
     ok('Chrome 탭·앱도 연결: 켜기', ctx.settings.chromeTabs === true && on.join() === 'false,true' && (await has('[data-act="chrome-tabs"].on')));
   } else ok('Chrome 탭·앱도 연결은 Linux 설정에만 있음', !(await has('[data-act="chrome-tabs"]')));
-  await click('[data-val="dark"]'); await click('[data-act="back"]', 400);
+  // ---- 업데이트 ----
+  ok('업데이트: 소스로 실행하면 칸이 없음', !(await has('[data-act="auto-update"], [data-act="update"]')));
+  { let asked = 0; const u = ctx.startUpdater({ root: path.join(tmp, 'update'), fetch: async () => { asked++; return { ok: false, status: 404 }; } }), says = async (...t) => { const s = (await js(`document.querySelector('.panel').textContent`)).replace(/\u00a0/g, ' '); return t.every((x) => s.includes(x)); };
+    await wait(400); ok('업데이트: 스스로 확인하고 최신이라고 알림', asked === 1 && (await says('업데이트', '최신 버전이에요')));
+    await click('[data-act="update"]', 400); ok('업데이트: 확인을 누르면 다시 확인', asked === 2);
+    await click('[data-act="auto-update"]', 400); ok('업데이트: 자동 업데이트 끄기', ctx.settings.autoUpdate === false && asked === 2 && !(await has('[data-act="auto-update"].on')));
+    await click('[data-act="auto-update"]', 400); ok('업데이트: 켜면 바로 확인', ctx.settings.autoUpdate === true && asked === 3 && (await has('[data-act="auto-update"].on')));
+    u.set('loading', '9.9.9'); await wait(200); ok('업데이트: 받는 중에는 버튼이 없음', (await says('새 버전 9.9.9', '받는 중…')) && !(await has('[data-act="update"]')));
+    u.set('ready', '9.9.9'); await wait(300); ok('업데이트: 받아 두면 알려 주고 바꾸는 버튼을 보여 줌', (await says('새 버전 9.9.9', '다시 켜면 바뀌어요')) && (await text('[data-act="update"]')) === '지금 바꾸기' && (await text('.toast span')) === '새 버전을 받아 두었어요 · 9.9.9'); await shot('11-settings-update');
+    await click('[data-act="back"]', 500); ok('업데이트: 설정 아이콘에 점', await has('[data-to="settings"].new')); await shot('12-card-update'); await click('[data-to="settings"]', 400);
+    for (const [s, t] of [['manual', '직접 받아서'], ['failed', '쓰던 버전으로 돌아왔어요']]) { u.set(s, '9.9.9'); await wait(200); ok(`업데이트: ${s}`, (await says(t)) && (await text('[data-act="update"]')) === '받으러 가기'); }
+    u.set('error'); await wait(200); ok('업데이트: 확인하지 못했을 때', (await says('지금은 확인하지 못했어요')) && (await text('[data-act="update"]')) === '다시 확인'); u.set('latest'); await wait(200); }
+  await click('[data-val="dark"]'); await click('[data-act="back"]', 400); ok('업데이트: 최신이면 점이 없음', !(await has('[data-to="settings"].new')));
   await shot('13-card-alpha70');
 
   // ---- 멜론에서 가져오기 ----
@@ -271,6 +290,12 @@ async function main() {
   await shot('20-imports');
   await paste('<p>상관없는 내용</p>', '그냥 글'); await wait(150);
   ok('곡이 없는 내용은 안내만', (await text('.toast span')) === '곡 목록을 찾지 못했어요' && !ctx.settings.drafts.length);
+  // 붙여넣기 버튼. 쓰는 사람의 클립보드를 건드리지 않게 읽는 함수만 바꿔 끼운다
+  { const real = clipboard.read, put = (o) => { clipboard.read = async () => (o ? [new ClipboardItem(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new Blob([v], { type: k })])))] : []); };
+    ok('클립보드를 읽는 함수가 있음', typeof real === 'function' && !('readHTML' in clipboard));
+    for (const [name, o, toast] of [['비어 있을 때', null, '곡 목록을 찾지 못했어요'], ['글', { 'text/plain': '비의 노래 - 윤슬\n여름 안에서 - 바다새' }, '2곡을 가져왔어요'], ['멜론에서 복사한 표', { 'text/plain': '1\n비의 노래', 'text/html': '<table>' + row(1, '비의 노래', ['윤슬']) + '</table>' }, '1곡을 가져왔어요']]) {
+      put(o); await click('[data-act="paste"]', 400); ok('붙여넣기 버튼: ' + name, (await text('.toast span')) === toast, String(await text('.toast span'))); if (o) { ok('붙여넣기 버튼: ' + name + ' 읽기', ctx.settings.drafts[0].songs[0].title === '비의 노래' && ctx.settings.drafts[0].songs[0].artist === '윤슬', JSON.stringify(ctx.settings.drafts[0])); await click('.p-head [data-act="to-imports"]', 400); await move('[data-act="draft-open"]'); await click('[data-act="draft-del"]', 300); } }
+    clipboard.read = real; ok('붙여넣기 버튼: 지우고 처음으로', !ctx.settings.drafts.length); }
   await paste('<table>' + row(1, 'Glass Hours', ['Nora Vale']) + row(2, '비의 노래', ['윤슬', '바다새']) + row(3, '여름 안에서', ['바다새']) + row(4, '&lt;img src=x onerror=alert(1)&gt;', ['없는 가수']) + '</table>'); await wait(400);
   const d0 = () => ctx.settings.drafts[0];
   ok('멜론 표에서 곡명·가수 읽기', d0().songs[0].title === 'Glass Hours' && d0().songs[1].artist === '윤슬, 바다새', JSON.stringify(d0()));
@@ -554,7 +579,10 @@ async function main() {
     if (s === 'denied') ok('연결을 거절당하면 까닭을 알려 주고 글이 잘리지 않음', (await text('.bar .title-text')) === 'Spotify가 연결을 거절했어요' && (await text('.bar .sub')).includes('Premium') && (await js(`[...document.querySelectorAll('.bar .title-text, .bar .sub > span:last-child')].every((e) => e.scrollWidth <= e.clientWidth + 1)`)));
     if (s === 'denied') { await click('.bar [data-act="action"]', 500); ok('거절당한 계정은 설정에서 로그아웃할 수 있음', (await js(`document.querySelector('.panel').textContent`)).includes('등록되지 않은 계정이에요') && (await has('.panel [data-act="logout"]'))); await js(`document.querySelector('.p-body').scrollTop = 9999`); await shot('15-settings-denied');
       await click('.p-head [data-act="back"]', 500); await shot('15-card-denied'); await click('.card [data-act="collapse"]', 700); }
-    if (s === 'login') ok('안내 화면의 버튼과 닫기가 붙지 않음', (await js(`document.querySelector('.bar .hov').getBoundingClientRect().left - document.querySelector('.bar .btn').getBoundingClientRect().right`)) >= 8); }
+    if (s === 'login') ok('안내 화면의 버튼과 닫기가 붙지 않음', (await js(`document.querySelector('.bar .hov').getBoundingClientRect().left - document.querySelector('.bar .btn').getBoundingClientRect().right`)) >= 8);
+    if (s === 'login') { await js(`gyeot.ui('hide')`); await wait(300); const hidden = !win.isVisible(); trayMenu.find((x) => x.label === '설정').click(); await wait(600);
+      ok('로그인 전에도 트레이 메뉴로 설정을 열 수 있음', hidden && win.isVisible() && (await text('.p-head h2')) === '설정' && (await has('.panel [data-act="login"]')), await text('#stage'));
+      await click('.p-head [data-act="back"]', 500); await click('.card [data-act="collapse"]', 700); } }
   ok('오류 상태 화면', (await text('.bar .title-text')) === 'Spotify 응답 없음');
   await click('[data-act="action"]', 300); ok('다시 시도', (await has('.bar .ctrls')) && p.state().status === 'ready');
   // 켤 때 플레이리스트를 못 불러왔어도(네트워크·로그인 전) 나중에 커버에 올리면 다시 불러와 목록이 열려야 한다
@@ -697,10 +725,11 @@ async function main() {
       y.retry = []; ext.fail = true; forget(); await click('[data-act="back"]', 400); await click('.card .foot [data-to="lists"]', 500);
       ok('플레이리스트를 못 읽으면 지금 재생목록은 두고 이유를 알림', (await has('[data-id="ytm:queue"]')) && (await js(`document.querySelector('.p-body').textContent`)).includes('YouTube Music이 바뀌어 목록을 읽지 못해요')); await shot('29-ytm-broken');
       await click('[data-act="back"]', 400); await click('[data-act="nav"][data-to="settings"]', 400); ok('설정: 확장 연결됨', (await js(`document.querySelector('.panel').textContent`)).includes('연결됨 · 다음 곡과 플레이리스트를 볼 수 있어요')); await shot('29-ytm-settings');
+      for (const [stale, t] of [['self', 'YouTube Music 탭을 닫으면 바뀌어요'], ['hand', '새로고침(↻)을 눌러 주세요']]) { y.bridge.stale = stale; moved(); await wait(200); ok('설정: 확장 폴더에 새 버전이 와 있을 때 · ' + stale, (await js(`document.querySelector('.panel').textContent`)).includes(t)); } y.bridge.stale = ''; moved();
       ext.fail = '!YouTube Music에 로그인하면 플레이리스트가 보여요'; forget(); await click('.p-head [data-act="back"]', 400); await click('.card .foot [data-to="lists"]', 500); ok('로그인하지 않았으면 그렇다고 알림', (await js(`document.querySelector('.p-body').textContent`)).includes('로그인하면')); await click('[data-act="back"]', 400);
       y.feed(null); await wait(200); ctx.hub.source('ytmusic'); await wait(300); ok('탭은 열려 있고 곡이 없을 때', (await js(`document.querySelector('.card').textContent`)).includes('YouTube Music이 열려 있어요') && (await text('.card [data-act="action"]')) === 'YouTube Music 보기'); await shot('29-ytm-idle');
       { let shown = 0; y.bridge.show = async () => { shown++; }; await click('.card [data-act="action"]', 200); ok('보기를 누르면 그 탭을 보여 줌', shown === 1); } y.feed(ys({ id: 'd', title: '유튜브 d' })); await wait(200); await click('[data-act="nav"][data-to="settings"]', 400);
-      y.bridge = { ...plain, status: 'none', lists: null }; moved(); await wait(200); ok('설정: 확장이 없을 때', (await js(`document.querySelector('.panel').textContent`)).includes('다음 곡과 플레이리스트를 보려면 필요해요'));
+      y.bridge = { ...plain, status: 'none', lists: null }; moved(); await wait(200); ok('설정: 확장이 없을 때', (await js(`document.querySelector('.panel').textContent`)).includes(process.platform === 'darwin' ? 'YouTube Music을 쓰려면 필요해요' : '다음 곡과 플레이리스트를 보려면 필요해요'));
       y.bridge = { ...plain, status: 'old', lists: null }; moved(); await wait(200); ok('설정: 확장이 옛 버전일 때', (await js(`document.querySelector('.panel').textContent`)).includes('확장을 새 버전으로 바꿔 주세요'));
       y.bridge = plain; await click('.p-head [data-act="back"]', 400); y.feed(ys()); moved(); await wait(300); }
     // 이 앱에서 Spotify 곡을 틀면 YouTube Music을 멈추고 Spotify로 넘어간다
@@ -716,4 +745,4 @@ async function main() {
   console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');
 }
 main().catch((e) => { failed++; console.error('중단:', e); }).finally(() => { app.exit(failed ? 1 : 0); });
-setTimeout(() => { console.error('시간 초과'); app.exit(2); }, 240000);
+setTimeout(() => { console.error('시간 초과'); app.exit(2); }, 480000);

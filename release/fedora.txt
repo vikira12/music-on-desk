@@ -1,7 +1,8 @@
 music on desk - Fedora용(.rpm), 시험 중
 
 [설치] sudo dnf install ./music-on-desk-*.x86_64.rpm
-[새 버전] 앱을 끄고 새로 받은 rpm을 같은 명령으로 설치한 뒤, Chrome을 완전히 닫았다가 다시 엽니다.
+[새 버전] 앱이 스스로 받아 두고 다음에 켤 때 바뀝니다. 설정 맨 아래의 "업데이트"에서 바로 바꾸거나 끌 수 있습니다.
+   Chrome 확장까지 새것으로 바꾸려면 앱을 끄고 새로 받은 rpm을 같은 명령으로 설치한 뒤, Chrome을 완전히 닫았다가 다시 엽니다.
    같은 폴더에 옛 rpm이 남아 있으면 오류가 나므로 먼저 지웁니다.
 [삭제] sudo dnf remove music-on-desk
 [준비] Spotify를 조종하려면 Spotify Premium 계정과 Spotify 앱이 필요합니다.
@@ -29,7 +30,7 @@ music on desk - Fedora용(.rpm), 시험 중
 [확장 없이 쓸 때] Firefox나 Chrome의 music.youtube.com 탭, Chrome에 설치한 YouTube Music 앱에서
    곡을 틀면 그 곡을 보여 주고 재생·멈춤·이전·다음을 조종합니다.
    Flatpak으로 설치한 브라우저도 됩니다.
-   Chrome에서 나는 다른 사이트 소리도 YouTube Music으로 보입니다. 싫으면 앱 설정 맨 아래의
+   Chrome에서 나는 다른 사이트 소리도 YouTube Music으로 보입니다. 싫으면 앱 설정 아래쪽의
    "Chrome 탭·앱도 연결"을 끄고 아래처럼 띄운 전용 창에서 들으세요. (Flatpak 브라우저용 명령은 README에)
    google-chrome --user-data-dir="$HOME/.config/youtube-music" --app=https://music.youtube.com
 

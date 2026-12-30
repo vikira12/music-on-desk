@@ -26,10 +26,11 @@ function decoder(onMessage, onError) {
     }
   };
 }
-// 리눅스는 나만 들어가는 폴더의 소켓, Windows는 사용자마다 다른 파이프. ythost.cs의 규칙과 같아야 한다
+// 리눅스와 Mac은 나만 들어가는 폴더의 소켓, Windows는 사용자마다 다른 파이프. ythost.cs의 규칙과 같아야 한다
 function endpoint({ platform = process.platform, env = process.env, home = os.homedir(), user } = {}) {
   if (env.MOD_LINK) return env.MOD_LINK;
   if (platform === 'win32') return `\\\\.\\pipe\\music-on-desk-${crypto.createHash('sha256').update(user || os.userInfo().username).digest('hex').slice(0, 12)}`;
+  if (platform === 'darwin') return path.posix.join(home, 'Library', 'Application Support', 'music on desk', 'link.sock');
   return env.XDG_RUNTIME_DIR ? path.posix.join(env.XDG_RUNTIME_DIR, 'music-on-desk.sock') : path.posix.join(home, '.config', 'music-on-desk', 'link.sock');
 }
 module.exports = { encode, decoder, endpoint };

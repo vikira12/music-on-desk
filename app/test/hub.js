@@ -76,6 +76,13 @@ const tests = {
     await openYtm(d); assert.deepEqual(ran, [['google-chrome', ['https://music.youtube.com/']]]);
     ran.length = 0; await openYtm({ ...d, run: async () => { throw new Error('ENOENT'); } }); assert.deepEqual(ran, [['https://music.youtube.com/']]);
   },
+  async 'Mac: 설치한 앱(Chrome, Edge) → Chrome → Edge → 기본 브라우저 순으로 연다'() {
+    const U = 'https://music.youtube.com/', A = 'cinhimbnkkaeohfgghhklpknlkffjgod', all = [['-b', 'com.google.Chrome.app.' + A], ['-b', 'com.microsoft.edgemac.app.' + A], ['-b', 'com.google.Chrome', U], ['-b', 'com.microsoft.edgemac', U]];
+    for (let have = 0; have <= all.length; have++) {
+      const ran = []; await openYtm({ platform: 'darwin', run: async (cmd, args) => { assert.equal(cmd, '/usr/bin/open'); ran.push(args); if (ran.length <= have) throw new Error('없는 앱'); }, openExternal: async (u) => { ran.push(u); } });
+      assert.deepEqual(ran, have < all.length ? all.slice(0, have + 1) : [...all, U]);
+    }
+  },
   async 'Windows: 설치한 YouTube Music 앱의 바로가기가 있으면 그것을 연다'() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mod-lnk-')), sub = path.join(dir, 'Chrome Apps'), lnk = (id) => Buffer.concat([Buffer.from([0x4c, 0, 0]), Buffer.from(' --profile-directory=Default --app-id=' + id, 'utf16le')]);
     try {
