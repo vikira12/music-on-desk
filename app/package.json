@@ -1,7 +1,7 @@
 {
   "name": "music-on-desk",
   "productName": "music on desk",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "runtimes": [45],
   "description": "항상 위에 떠 있는 개인용 미니 음악 플레이어",

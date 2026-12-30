@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "music on desk",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "YouTube Music의 다음 곡과 플레이리스트를 music on desk에서 보고 틉니다.",
   "minimum_chrome_version": "111",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw9/2fe47BhRfauKyAIoge/T19F7LZiY0TG6J+hwbGqcTcIrnfkzvepzRNfH+uZZkVnXUBXdQYhzbH10LQStB+cNg0jM1xb5LYkbs+TIlFJNieLSkOQaqkNFvK80pl7+vTBZF9h4Mg1vN/3y1uoZ16Uvi1Ei2BhXdzSeuOnsIRa7D+GocXOsGjJ0vY+rbjvAsCEQsy8/P+/LHj8M6lpBgv+Qzgt7oYJVZ3M3I/i4szVlMuSgEQgq2WFEUOothAT9snRW4rT7zNUcBTVoxcdRz9+XcvNYt49o0hoAvbGOglLDREJ02XvV/XXYmU0i3g6XvNAGU1yN2e5lp+OhOFnYOpwIDAQAB",
