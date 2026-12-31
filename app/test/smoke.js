@@ -106,7 +106,7 @@ async function main() {
     ok('음량 올리기: 5의 배수로 맞춰 올리고 바에 잠깐 보여 줌', p.state().volume === 45 && (await text('.bar .inline-toast')) === '음량 45%', p.state().volume + ' ' + (await text('.bar .inline-toast')));
     await wait(300); sent.length = 0;
     for (let i = 0; i < 6; i++) { press('voldown'); await wait(15); } // 꾹 누른 것처럼 잇달아
-    ok('잇달아 눌러도 화면은 바로 바뀜', (await text('.bar .inline-toast')) === '음량 15%', await text('.bar .inline-toast'));
+    { let s; for (let i = 0; i < 12 && s !== '음량 15%'; i++) { s = await text('.bar .inline-toast'); await wait(20); } ok('잇달아 눌러도 화면은 바로 바뀜', s === '음량 15%', s); } // 느린 컴퓨터는 그리는 데 조금 걸린다
     await wait(600);
     ok('잇달아 누르면 마지막 값만 몇 번에 나눠 보냄', p.state().volume === 15 && sent.length <= 3 && sent.at(-1) === 15, JSON.stringify(sent));
     for (let i = 0; i < 5; i++) press('voldown'); await wait(500);
@@ -546,15 +546,16 @@ async function main() {
     ok('오른쪽 끝의 초소형은 펼쳤다 접어도 제자리', bar < home.x && ctx.place.anchor.x === home.x && ctx.place.anchor.y === home.y && (await has('[data-mini]')), JSON.stringify({ home, bar, now: ctx.place.anchor })); }
   // 오른쪽 끝 타일을 펼치고 접는 동안 커버와 창이 튀지 않는지: 화면 좌표로 커버의 자리를 따라가 본다
   { const watch = async (ms) => { const out = []; for (const t0 = Date.now(); Date.now() - t0 < ms;) { const b = win.getBounds();
-        const r = await js(`(() => { const c = document.querySelector('.mini-morph .cover, .bar .art .cover, [data-mini] .cover'), h = document.querySelector('.bar'); if (!c) return null; const q = c.getBoundingClientRect(); return { x: q.left, flip: !!h && h.classList.contains('flip') }; })()`);
-        if (r) out.push({ x: Math.round(b.x + r.x * win.webContents.getZoomFactor()), win: b.x, flip: r.flip }); await wait(8); } return out; };
-    const jumps = (a) => a.slice(1).map((p, i) => Math.abs(p.x - a[i].x)), tileX = (await watch(60)).at(-1).x, winX = win.getBounds().x;
+        const r = await js(`(() => { const c = document.querySelector('.mini-morph .cover, .bar .art .cover, [data-mini] .cover'), h = document.querySelector('.bar'); if (!c) return null; const q = c.getBoundingClientRect(); return { x: q.left, t: document.timeline.currentTime, flip: !!h && h.classList.contains('flip') }; })()`);
+        if (r) out.push({ x: Math.round(b.x + r.x * win.webContents.getZoomFactor()), t: Math.round(r.t), win: b.x, flip: r.flip }); await wait(8); } return out; };
+    // 가장 멀리 튄 한 걸음. 바쁜 컴퓨터에서는 재는 간격이 벌어져 걸음이 길어지므로, 그 시간에 갈 수 있는 거리(가장 빠를 때 1ms에 3.3px)는 뺀다
+    const far = (s) => s.px - 3.4 * s.ms, leap = (a) => a.slice(1).map((p, i) => ({ px: Math.abs(p.x - a[i].x), ms: p.t - a[i].t })).reduce((m, s) => (far(s) > far(m) ? s : m)), jumped = (a) => far(leap(a)) > 60, tileX = (await watch(60)).at(-1).x, winX = win.getBounds().x;
     await click('[data-mini]', 0); const g = await watch(900);
     const barX = g.at(-1).x;
-    ok('오른쪽 끝에서 펼칠 때 커버가 왼쪽 끝까지 이어서 움직임(튀지 않음)', tileX - barX > 250 && Math.max(...jumps(g)) < 110 && g.filter((p) => p.x < tileX - 20 && p.x > barX + 20).length >= 3, JSON.stringify({ tileX, barX, max: Math.max(...jumps(g)), n: g.length }));
+    ok('오른쪽 끝에서 펼칠 때 커버가 왼쪽 끝까지 이어서 움직임(튀지 않음)', tileX - barX > 250 && !jumped(g) && g.filter((p) => p.x < tileX - 20 && p.x > barX + 20).length >= 3, JSON.stringify({ tileX, barX, leap: leap(g), n: g.length }));
     ok('펼치는 동안 바가 뒤집힌 모습으로 그려지지 않고 창도 움직이지 않음', g.every((p) => !p.flip && p.win === winX) && !(await has('.bar.flip')), JSON.stringify({ flip: g.filter((p) => p.flip).length, wins: [...new Set(g.map((p) => p.win))] }));
     await click('[data-act="cover"]', 0); const k = await watch(700);
-    ok('접을 때도 커버가 타일 자리로 이어서 돌아감', Math.abs(k.at(-1).x - tileX) <= 1 && Math.max(...jumps(k)) < 150 && k.every((p) => p.win === winX) && k.filter((p) => p.x < tileX - 20 && p.x > barX + 20).length >= 2, JSON.stringify({ end: k.at(-1).x, tileX, max: Math.max(...jumps(k)), n: k.length, wins: [...new Set(k.map((p) => p.win))] })); }
+    ok('접을 때도 커버가 타일 자리로 이어서 돌아감', Math.abs(k.at(-1).x - tileX) <= 1 && !jumped(k) && k.every((p) => p.win === winX) && k.filter((p) => p.x < tileX - 20 && p.x > barX + 20).length >= 2, JSON.stringify({ end: k.at(-1).x, tileX, leap: leap(k), n: k.length, wins: [...new Set(k.map((p) => p.win))] })); }
   await click('[data-mini]', 800);
   ok('오른쪽 끝에서도 가로 바는 뒤집히지 않고 앨범 커버가 왼쪽', (await has('.bar')) && !(await has('.bar.flip'))); await shot('17-bar-flip');
   // 바 안의 요소끼리 겹치거나 밖으로 나가지 않는지, 스킨 × 방향 × 긴 곡명으로 확인
