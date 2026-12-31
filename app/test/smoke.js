@@ -25,7 +25,10 @@ const has = (sel) => js(`!!document.querySelector(${JSON.stringify(sel)})`);
 const text = (sel) => js(`document.querySelector(${JSON.stringify(sel)})?.textContent.replace(/\\u00a0/g, ' ').trim() ?? null`);
 async function at(sel) {
   for (let i = 0; i < 40 && !(await has(sel)); i++) await wait(50); // 느린 PC에서도 화면이 그려질 때까지 기다린다
-  const r = await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  // 화면이 미끄러져 들어오는 중에 재면, 누를 때는 버튼이 그 자리를 지나가고 없다. 멈춘 뒤에 잰다
+  const r = await js(`(async () => { const find = () => document.querySelector(${JSON.stringify(sel)}), slides = document.getAnimations().filter((a) => ['gp-push', 'gp-pop'].includes(a.animationName) && a.effect.target.contains(find()));
+    await Promise.race([Promise.allSettled(slides.map((a) => a.finished)), new Promise((r) => setTimeout(r, 1000))]);
+    const e = find(); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   if (!r) throw new Error('요소 없음: ' + sel + ' · 화면: ' + (await js(`document.getElementById('stage').textContent`)).replace(/\s+/g, ' ').slice(0, 300));
   const z = ctx.win.webContents.getZoomFactor();
   return { x: Math.round(r.x * z), y: Math.round(r.y * z) };
